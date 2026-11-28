@@ -392,7 +392,6 @@ window.__ModuleLoader__.load({
       const [replyFormat, setReplyFormat] = useState('inherit')
       const [approvalCards, setApprovalCards] = useState(false)
       const [streamCards, setStreamCards] = useState(false)
-      const [completionNotice, setCompletionNotice] = useState('inherit')
       const [approvalTimeout, setApprovalTimeout] = useState('600')
       const [streamInterval, setStreamIntervalValue] = useState('800')
       // Only field changes count: polling and search input edits do not.
@@ -401,7 +400,7 @@ window.__ModuleLoader__.load({
         allowOverride, allowText, agentWorkspace, primaryProvider,
         primaryModel, fallbacks, agentPreset, timeout, maxDuration, proxyEnabled, proxyFallback, proxyBypass,
         proxyUrl, proxyCleared, retry, interval, autoConnect, replyFormat,
-        approvalCards, streamCards, completionNotice, approvalTimeout, streamInterval,
+        approvalCards, streamCards, approvalTimeout, streamInterval,
       ])
       const dirty = !!state && savedSignature !== null && draftSignature !== savedSignature
       useEffect(() => {
@@ -438,7 +437,6 @@ window.__ModuleLoader__.load({
         setReplyFormat(c.replyFormat || 'inherit')
         setApprovalCards(c.approvalCards === true)
         setStreamCards(c.streamCards === true)
-        setCompletionNotice(c.completionNotice || 'inherit')
         setApprovalTimeout(String((c.approvalTimeoutMs || 600000) / 1000))
         setStreamIntervalValue(String(c.streamIntervalMs || 800))
       }, [])
@@ -496,7 +494,6 @@ window.__ModuleLoader__.load({
         if (replyFormat !== 'inherit') result.replyFormat = replyFormat
         result.approvalCards = approvalCards
         result.streamCards = streamCards
-        if (completionNotice !== 'inherit') result.completionNotice = completionNotice
         if (approvalCards) result.approvalTimeoutMs = Number(approvalTimeout) * 1000
         if (streamCards) result.streamIntervalMs = Number(streamInterval)
         return result
@@ -737,14 +734,6 @@ window.__ModuleLoader__.load({
             h('input', { type: 'checkbox', checked: streamCards,
               onChange: e => setStreamCards(e.target.checked) }),
             '显示任务进度卡片'),
-          streamCards && field('任务终态提醒',
-            h('select', { value: completionNotice, onChange: e => setCompletionNotice(e.target.value) },
-              h('option', { value: 'inherit' }, '继承默认配置'),
-              h('option', { value: 'auto' }, '自动：私聊文本 / 群聊 @ 发起人'),
-              h('option', { value: 'text' }, '文本提醒'),
-              h('option', { value: 'mention' }, '@ 发起人'),
-              h('option', { value: 'off' }, '关闭')),
-            '终态只发送简短提醒，不重复完整答案；已有异常诊断不重复发送。'),
           streamCards && field('任务卡片刷新间隔（毫秒）',
             textInput(streamInterval, setStreamIntervalValue, '800', { type: 'number', min: 500, max: 5000 }),
             '增量文本用于预览；终态卡片成功时原卡片显示完整回复，仅卡片失败时 Outbox 兜底。'),

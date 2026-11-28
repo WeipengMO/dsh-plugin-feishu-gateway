@@ -26,7 +26,9 @@ describe('CardKit single-message progress lifecycle', () => {
       })).toBe(true)
       expect(t.streamUpdates.map(x => x.sequence)).toEqual([1, 2])
       expect(t.streamReplacements.map(x => x.sequence)).toEqual([3])
-      expect(t.streamFinishes).toHaveLength(0)
+      expect(t.streamFinishes).toEqual([{ cardId: card!.handle.cardId, sequence: 4, summary: 'authoritative final answer' }])
+      expect(t.streamReplacements[0]?.card.config).toMatchObject({ streaming_mode: true })
+      expect(card!.finalCardDelivered).toBe(true)
       const body = finishedBody(t)
       expect(body.elements[0]?.content).toBe('authoritative final answer')
       expect(JSON.stringify(t.streamReplacements[0]?.card)).not.toContain('取消当前任务')
@@ -100,8 +102,52 @@ describe('CardKit single-message progress lifecycle', () => {
       const card = await TaskProgressCard.start(t, 'om_original', silentLogger, 500)
       expect(await card!.close(status)).toBe(true)
       expect(JSON.stringify(t.streamReplacements[0]?.card)).not.toContain('取消当前任务')
+      expect(t.streamFinishes).toHaveLength(1)
+      expect(t.streamFinishes[0]?.sequence).toBeGreaterThan(t.streamReplacements[0]!.sequence)
       expect(String(finishedBody(t).elements[0]?.content)).toContain(status === 'cancelled' ? '已取消' : '异常结束')
     }
+  })
+
+  it('closes settings after the full final card is acknowledged and never repeats the answer', async () => {
+    const t = new MockFeishuTransport('default')
+    const finish = t.finishStreamCard.bind(t)
+    t.finishStreamCard = async (id, seq, summary) => {
+      expect(t.streamReplacements).toHaveLength(1)
+      expect(finishedBody(t).elements[0]?.content).toBe('answer')
+      await finish(id, seq, summary)
+    }
+    const card = await TaskProgressCard.start(t, 'om_original', silentLogger, 500)
+    expect(await card!.close('done', 'answer')).toBe(true)
+    expect(await card!.close('done', 'answer')).toBe(false)
+    expect(t.streamFinishes).toHaveLength(1)
+    expect(t.sent).toHaveLength(0)
+  })
+
+  it('keeps the delivered answer when settings and the fallback close fail', async () => {
+    const t = new MockFeishuTransport('default')
+    const replace = t.replaceStreamCard.bind(t)
+    t.replaceStreamCard = async (id, content, seq) => {
+      if (seq > 1) throw new Error('fallback unavailable')
+      await replace(id, content, seq)
+    }
+    t.finishStreamCard = async () => { throw new Error('settings unavailable') }
+    const card = await TaskProgressCard.start(t, 'om_original', silentLogger, 500)
+    expect(await card!.close('done', 'answer')).toBe(true)
+    expect(card!.finalCardDelivered).toBe(true)
+    expect(t.streamReplacements).toHaveLength(1)
+  })
+
+  it('uses a bounded Unicode-safe summary and a non-streaming full PUT if settings fail', async () => {
+    const t = new MockFeishuTransport('default')
+    t.finishStreamCard = async () => { throw new Error('settings unavailable') }
+    const card = await TaskProgressCard.start(t, 'om_original', silentLogger, 500)
+    const answer = '😀'.repeat(60)
+    expect(await card!.close('done', answer)).toBe(true)
+    expect(t.streamReplacements.map(x => x.sequence)).toEqual([1, 3])
+    expect(t.streamReplacements[1]?.card.config).toEqual({
+      update_multi: true, streaming_mode: false, summary: { content: '😀'.repeat(47) + '...' },
+    })
+    expect(finishedBody(t).elements[0]?.content).toBe(answer)
   })
 
   it('falls back to durable text when final CardKit replacement fails', async () => {

@@ -444,13 +444,15 @@ describe('Feishu native CardKit and signed WS callback contract (mock SDK)', () 
     expect(JSON.parse((sdkState.replied[0]!.data as { content: string }).content))
       .toEqual({ type: 'card', data: { card_id: 'card123' } })
     await t.updateStreamCard(handle.cardId!, 'hello', 1)
-    await t.finishStreamCard(handle.cardId!, 2)
+    await t.finishStreamCard(handle.cardId!, 2, 'hello')
     const cardRequests = sdkState.requests.filter(x => x.url !== '/open-apis/bot/v3/info')
     expect(cardRequests.map(x => x.method)).toEqual(['POST', 'PUT', 'PATCH'])
     expect(cardRequests[1]?.url).toBe('/open-apis/cardkit/v1/cards/card123/elements/task_progress/content')
     expect(cardRequests[1]?.data).toMatchObject({ content: 'hello', sequence: 1 })
     expect(cardRequests[2]?.url).toBe('/open-apis/cardkit/v1/cards/card123/settings')
-    expect(JSON.parse(cardRequests[2]?.data.settings as string).config.streaming_mode).toBe(false)
+    expect(JSON.parse(cardRequests[2]?.data.settings as string)).toEqual({
+      config: { streaming_mode: false, summary: { content: 'hello' } },
+    })
     expect(cardRequests[2]?.data.sequence).toBe(2)
   })
 
