@@ -372,6 +372,16 @@ export class LarkTransport implements FeishuTransport {
     this.transition('closed')
   }
 
+  async addMessageReaction(messageId: string, emojiType: 'DONE' | 'CrossMark'): Promise<void> {
+    if (!this.client) throw new Error('Feishu transport is not connected')
+    const result = await this.client.request({
+      method: 'POST',
+      url: `/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/reactions`,
+      data: { reaction_type: { emoji_type: emojiType } },
+    })
+    unwrap(result, 'add message reaction')
+  }
+
   async sendText(target: OutboundTarget): Promise<SendReceipt> {
     if (!this.client) throw new Error(`bot ${this.botId} is not connected`)
     // A scheduled task result may carry a durable Feishu interactive card.

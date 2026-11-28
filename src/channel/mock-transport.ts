@@ -28,6 +28,7 @@ export class MockFeishuTransport implements FeishuTransport {
   readonly patchedCards: Array<{ messageId: string; card: Record<string, unknown> }> = []
   readonly streamCards: Array<{ messageId: string; cardId: string; nonce: string }> = []
   readonly streamUpdates: Array<{ cardId: string; text: string; sequence: number }> = []
+  readonly reactions: Array<{ messageId: string; emojiType: 'DONE' | 'CrossMark' }> = []
   readonly streamFinishes: Array<{ cardId: string; sequence: number; summary?: string }> = []
   readonly streamReplacements: Array<{ cardId: string; card: Record<string, unknown>; sequence: number }> = []
   remainingFailures: number
@@ -50,6 +51,10 @@ export class MockFeishuTransport implements FeishuTransport {
     this.transition('closing')
     this.handlers = undefined
     this.transition('closed')
+  }
+
+  async addMessageReaction(messageId: string, emojiType: 'DONE' | 'CrossMark'): Promise<void> {
+    this.reactions.push({ messageId, emojiType })
   }
 
   async sendText(target: OutboundTarget): Promise<SendReceipt> {

@@ -100,6 +100,7 @@ describe('Feishu callback and native DSH approval integration', () => {
     expect(JSON.stringify(b.t.streamReplacements[0]?.card)).toContain('已取消')
     expect(JSON.stringify(b.t.streamReplacements[0]?.card)).not.toContain('取消当前任务')
     expect(b.t.sent.find(x => x.replyToMessageId === 'om_slow')).toBeUndefined()
+    expect(b.t.reactions).toEqual([{ messageId: 'om_slow', emojiType: 'CrossMark' }])
     await b.gateway.stop()
   })
 
@@ -179,11 +180,21 @@ describe('Feishu callback and native DSH approval integration', () => {
 
   it('uses one final CardKit reply with no duplicate text and preserves the native Session', async () => {
     const b = await boot(new MockSessionBridge({ reply: 'final model response' }), { streamCards: true })
+    const react = b.t.addMessageReaction.bind(b.t)
+    b.t.addMessageReaction = async (id, emoji) => {
+      expect(b.t.streamReplacements).toHaveLength(1)
+      expect(b.t.streamFinishes).toHaveLength(1)
+      await react(id, emoji)
+    }
     await b.emit('om_answer', 'hello')
     await b.gateway.whenIdle()
     expect(b.t.streamCards).toHaveLength(1)
     expect(b.t.streamReplacements).toHaveLength(1)
     expect(b.t.sent.find(x => x.replyToMessageId === 'om_answer')).toBeUndefined()
+    expect(b.t.reactions).toEqual([{ messageId: 'om_answer', emojiType: 'DONE' }])
+    await b.emit('om_answer', 'hello')
+    await b.gateway.whenIdle()
+    expect(b.t.reactions).toHaveLength(1)
     const card = b.t.streamReplacements[0]!.card as any
     expect(card.body.elements[0].content).toBe('final model response')
     expect(card.header.title.content).toBe('已完成')
@@ -203,6 +214,18 @@ describe('Feishu callback and native DSH approval integration', () => {
     await b.gateway.stop()
   })
 
+  it('keeps the final card delivered when reaction permission is missing', async () => {
+    const b = await boot(new MockSessionBridge({ reply: 'answer' }), { streamCards: true })
+    b.t.addMessageReaction = async () => { throw new Error('reaction permission denied') }
+    await b.emit('om_no_reaction', 'hello')
+    await b.gateway.whenIdle()
+    expect(b.t.streamReplacements).toHaveLength(1)
+    expect(b.t.streamFinishes).toHaveLength(1)
+    expect(b.t.sent).toHaveLength(0)
+    expect(b.gateway.health().processed).toBe(1)
+    await b.gateway.stop()
+  })
+
   it('uses DurableOutbox only when the final CardKit replacement fails', async () => {
     const b = await boot(new MockSessionBridge({ reply: 'fallback answer' }), { streamCards: true })
     b.t.replaceStreamCard = async () => { throw new Error('CardKit unavailable') }
@@ -212,6 +235,7 @@ describe('Feishu callback and native DSH approval integration', () => {
     expect(b.t.streamFinishes).toHaveLength(1)
     expect(b.t.sent.filter(x => x.replyToMessageId === 'om_fallback').map(x => x.text))
       .toEqual(['fallback answer'])
+    expect(b.t.reactions).toHaveLength(0)
     await b.gateway.stop()
   })
 
@@ -221,6 +245,7 @@ describe('Feishu callback and native DSH approval integration', () => {
     await b.emit('om_answer', 'hello')
     await b.gateway.whenIdle()
     expect(b.t.sent.find(x => x.replyToMessageId === 'om_answer')?.text).toBe('final model response')
+    expect(b.t.reactions).toHaveLength(0)
     expect(b.gateway.health().processed).toBe(1)
     await b.gateway.stop()
   })
@@ -232,6 +257,7 @@ describe('Feishu callback and native DSH approval integration', () => {
     expect(b.t.interactiveCards).toHaveLength(0)
     expect(b.t.streamCards).toHaveLength(0)
     expect(b.t.sent[0]?.text).toBe('classic')
+    expect(b.t.reactions).toHaveLength(0)
     const result = await b.gateway.answerApproval({ agent: { id: 'unowned' }, toolName: 'bash' },
       async () => 'rejected')
     expect(result).toBe('rejected')

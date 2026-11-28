@@ -456,6 +456,19 @@ describe('Feishu native CardKit and signed WS callback contract (mock SDK)', () 
     expect(cardRequests[2]?.data.sequence).toBe(2)
   })
 
+  it('adds a completion reaction to the original message without sending a reply', async () => {
+    const t = transport()
+    await t.connect({ onMessage: () => {}, onStateChange: () => {} })
+    await t.addMessageReaction('om_original', 'DONE')
+    expect(sdkState.requests.find(x => x.url === '/open-apis/im/v1/messages/om_original/reactions'))
+      .toEqual({
+        method: 'POST', url: '/open-apis/im/v1/messages/om_original/reactions',
+        data: { reaction_type: { emoji_type: 'DONE' } },
+      })
+    expect(sdkState.replied).toHaveLength(0)
+    expect(sdkState.created).toHaveLength(0)
+  })
+
   it('uses the official full CardKit entity update to remove terminal actions', async () => {
     const t = transport()
     await t.connect({ onMessage: () => {}, onStateChange: () => {} })

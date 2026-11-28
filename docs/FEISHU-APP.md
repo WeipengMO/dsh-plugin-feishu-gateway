@@ -22,6 +22,7 @@
 | 群聊要求 @ | 群 @ 消息读取权限、机器人能识别自己的结构化 mention |
 | 群聊全部消息 | 对应的群消息读取权限与群策略，需显式开放 |
 | CardKit 操作/审批 | `card.action.trigger` 相关事件、卡片能力及后台权限 |
+| 流式卡片完成表情提醒 | `im:message.reactions:write_only`（发送、删除消息表情回复）或等效权限 |
 
 具体作用域取决于飞书应用类型及开放平台版本。可参考 [群聊管理](GROUP-CHAT.md)、[审批与流式卡片](APPROVAL-STREAMING.md)。**保存 Gateway 配置不能代替飞书开放平台的权限发布。**
 

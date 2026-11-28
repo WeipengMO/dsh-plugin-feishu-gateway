@@ -118,6 +118,8 @@ export interface FeishuTransport {
   connect(handlers: FeishuEventHandlers): Promise<void>
   close(): Promise<void>
   sendText(target: OutboundTarget): Promise<SendReceipt>
+  /** Best-effort reaction on the original authorized request, not a new message. */
+  addMessageReaction?(messageId: string, emojiType: 'DONE' | 'CrossMark'): Promise<void>
   lookupChatName?(chatId: string): Promise<string | undefined>
   lookupUserName?(openId: string): Promise<string | undefined>
   /** All card methods are optional; older transports keep working. */
