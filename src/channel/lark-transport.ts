@@ -372,6 +372,16 @@ export class LarkTransport implements FeishuTransport {
     this.transition('closed')
   }
 
+  async addMessageReaction(messageId: string, emojiType: 'DONE' | 'CrossMark'): Promise<void> {
+    if (!this.client) throw new Error('Feishu transport is not connected')
+    const result = await this.client.request({
+      method: 'POST',
+      url: `/open-apis/im/v1/messages/${encodeURIComponent(messageId)}/reactions`,
+      data: { reaction_type: { emoji_type: emojiType } },
+    })
+    unwrap(result, 'add message reaction')
+  }
+
   async sendText(target: OutboundTarget): Promise<SendReceipt> {
     if (!this.client) throw new Error(`bot ${this.botId} is not connected`)
     // A scheduled task result may carry a durable Feishu interactive card.
@@ -472,14 +482,16 @@ export class LarkTransport implements FeishuTransport {
     unwrap(result, 'replace CardKit entity')
   }
 
-  async finishStreamCard(cardId: string, sequence: number): Promise<void> {
+  async finishStreamCard(cardId: string, sequence: number, summary?: string): Promise<void> {
     if (!this.client) throw new Error('Feishu transport is not connected')
     if (!/^[A-Za-z0-9_-]{1,20}$/.test(cardId)) throw new Error('invalid CardKit card id')
     const response = await this.client.request({
       method: 'PATCH',
       url: `/open-apis/cardkit/v1/cards/${cardId}/settings`,
       data: {
-        settings: JSON.stringify({ config: { streaming_mode: false } }),
+        settings: JSON.stringify({ config: { streaming_mode: false,
+          ...(summary !== undefined ? { summary: { content: summary } } : {}),
+        } }),
         sequence,
         uuid: newId('finish'),
       },

@@ -995,13 +995,17 @@ export class FeishuGateway {
               ...(reply.generationMs ? { generationMs: reply.generationMs } : {}),
               toolCalls: reply.toolCalls, toolFailures: reply.toolFailures,
             }), 5_000)
-            deliveredAsCard = !terminal.timedOut && terminal.value === true
-            if (terminal.timedOut) this.logger.warn('Feishu CardKit final delivery timed out; falling back to text')
+            deliveredAsCard = card.finalCardDelivered || (!terminal.timedOut && terminal.value === true)
+            if (terminal.timedOut) this.logger.warn(deliveredAsCard
+              ? 'Feishu CardKit settings close timed out after final answer delivery'
+              : 'Feishu CardKit final delivery timed out; falling back to text')
           } catch {
             this.logger.warn('Feishu CardKit final delivery failed; falling back to text')
           }
         }
-        if (!deliveredAsCard) {
+        if (deliveredAsCard) {
+          await this.notifyCardTerminal(record, 'DONE')
+        } else {
           await this.replyDiagnostic(record, answer,
             `reply:${record.messageId}`, text ? this.config.replyFormat : 'text')
         }
@@ -1063,6 +1067,9 @@ export class FeishuGateway {
         try {
           const closing = await withTimeout(turn.stream.close(progressStatus), 5_000)
           if (closing.timedOut) this.logger.warn('Feishu CardKit stream cleanup exceeded deadline')
+          if (progressStatus === 'cancelled' && !closing.timedOut && closing.value === true) {
+            await this.notifyCardTerminal(record, 'CrossMark')
+          }
         } catch { this.logger.warn('Feishu CardKit stream cleanup failed') }
       }
       if (attempted) {
@@ -1254,6 +1261,23 @@ export class FeishuGateway {
     }
     await this.setChatTitle(existing.sessionId, botId, chatId, senderId, chatType)
     return existing.sessionId
+  }
+
+  /** Notify the requester without sending another chat message. Never replay
+   * a reaction: even adding the same emoji again may generate another push.
+   */
+  private async notifyCardTerminal(record: InboxRecord, emojiType: 'DONE' | 'CrossMark'): Promise<void> {
+    if (this.abortController.signal.aborted || !this.config.streamCards) return
+    try {
+      if (!this.router.decide(this.recordMessage(record)).accepted) return
+      const transport = this.transports.get(record.botId)
+      if (!transport?.addMessageReaction) return
+      const result = await withTimeout(transport.addMessageReaction(record.messageId, emojiType), 3_000)
+      if (result.timedOut) this.logger.warn('Feishu terminal reaction timed out')
+    } catch {
+      // Missing permission, network failure, etc. cannot invalidate the answer.
+      this.logger.warn('Feishu terminal reaction unavailable')
+    }
   }
 
   private async replyDiagnostic(

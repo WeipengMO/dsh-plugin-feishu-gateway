@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { completedProgressCard } from './card-content.js'
+import { completedProgressCard, progressSummary } from './card-content.js'
 import type { CardCompletionStats, FeishuCardHandle, FeishuTransport, GatewayLogger, SessionToolActivity } from '../types.js'
 
 /**
@@ -22,6 +22,9 @@ export class TaskProgressCard {
   private sequence = 0
   private writing: Promise<void> = Promise.resolve()
   private closed = false
+  private finalAcknowledged = false
+  /** Acknowledged full answer remains delivered even if closing settings stalls. */
+  get finalCardDelivered(): boolean { return this.finalAcknowledged }
   private failed = false
   private textBytes = 0
   /** CardKit message/card JSON must stay below Feishu's payload limit. */
@@ -118,30 +121,51 @@ export class TaskProgressCard {
       : status === 'cancelled'
         ? '任务已取消。此前执行的工具操作可能无法撤销。'
         : '任务异常结束。请查看后续诊断信息。'
-    const finalCard = completedProgressCard(status, body, stats)
+    const finalCard = completedProgressCard(status, body, stats, true)
     if (Buffer.byteLength(JSON.stringify(finalCard), 'utf8') > this.maxFinalBytes) {
       // A full entity over CardKit's limit would lose the answer. Keep this
       // card short and deliver the full text via the existing durable path.
       try {
-        await this.transport.replaceStreamCard!(
-          cardId,
-          completedProgressCard('failed', '回复超过卡片大小限制，已切换为文本完整发送。', stats),
-          ++this.sequence,
-        )
+        const fallbackText = '回复超过卡片大小限制，已切换为文本完整发送。'
+        await this.replaceAndFinish(cardId, 'failed', fallbackText, stats)
       } catch {
         await this.finishQuietly(cardId)
       }
       return false
     }
     try {
-      // One full PUT atomically replaces the body and removes cancel, while
-      // setting streaming_mode=false. No second text reply after success.
-      await this.transport.replaceStreamCard!(cardId, finalCard, ++this.sequence)
+      await this.replaceAndFinish(cardId, status, body, stats, true)
       return true
     } catch {
       this.logger.warn('Feishu CardKit final replacement failed; durable text fallback required')
       await this.finishQuietly(cardId)
       return false
+    }
+  }
+
+  /**
+   * Write the entire final card while streaming is still enabled, then close
+   * it explicitly via settings. This is the native CardKit lifecycle; no
+   * second chat message is needed. Full PUT retains the existing answer size
+   * and removes the cancel action before the stream is closed.
+   */
+  private async replaceAndFinish(
+    cardId: string, status: 'done' | 'cancelled' | 'failed', text: string,
+    stats?: CardCompletionStats, authoritative = false,
+  ): Promise<void> {
+    await this.transport.replaceStreamCard!(cardId, completedProgressCard(status, text, stats, true), ++this.sequence)
+    if (authoritative) this.finalAcknowledged = true
+    try {
+      await this.transport.finishStreamCard!(cardId, ++this.sequence, progressSummary(text))
+    } catch {
+      // The answer has already been acknowledged. Fall back to the previous
+      // full-card close mechanism, never resend the answer because of settings.
+      this.logger.warn('Feishu CardKit settings close failed; falling back to full card close')
+      try {
+        await this.transport.replaceStreamCard!(cardId, completedProgressCard(status, text, stats), ++this.sequence)
+      } catch {
+        this.logger.warn('Feishu CardKit fallback finalization failed')
+      }
     }
   }
 

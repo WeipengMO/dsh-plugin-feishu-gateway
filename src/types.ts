@@ -118,6 +118,8 @@ export interface FeishuTransport {
   connect(handlers: FeishuEventHandlers): Promise<void>
   close(): Promise<void>
   sendText(target: OutboundTarget): Promise<SendReceipt>
+  /** Best-effort reaction on the original authorized request, not a new message. */
+  addMessageReaction?(messageId: string, emojiType: 'DONE' | 'CrossMark'): Promise<void>
   lookupChatName?(chatId: string): Promise<string | undefined>
   lookupUserName?(openId: string): Promise<string | undefined>
   /** All card methods are optional; older transports keep working. */
@@ -125,7 +127,7 @@ export interface FeishuTransport {
   updateInteractiveCard?(messageId: string, card: Record<string, unknown>): Promise<void>
   startStreamCard?(target: { replyToMessageId: string }, actionNonce: string): Promise<FeishuCardHandle>
   updateStreamCard?(cardId: string, text: string, sequence: number): Promise<void>
-  finishStreamCard?(cardId: string, sequence: number): Promise<void>
+  finishStreamCard?(cardId: string, sequence: number, summary?: string): Promise<void>
   /** Replace the complete CardKit entity, removing the cancel action after settlement. */
   replaceStreamCard?(cardId: string, card: Record<string, unknown>, sequence: number): Promise<void>
 }

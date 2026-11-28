@@ -114,7 +114,7 @@ export function approvalResultCard(
 export function progressCard(nonce: string): Record<string, unknown> {
   return {
     ...header('正在执行', 'blue'),
-    config: { update_multi: true, streaming_mode: true },
+    config: { update_multi: true, streaming_mode: true, summary: { content: '正在执行…' } },
     body: { elements: [
       { tag: 'markdown', element_id: PROGRESS_ELEMENT_ID,
         content: '正在处理请求…' },
@@ -156,14 +156,18 @@ function statsFooter(stats: CardCompletionStats | undefined): string {
   return parts.map(part => "<font color='grey'>" + part + '</font>').join('  \n')
 }
 
-/**
- * One full CardKit entity replacement is the terminal delivery.
- * Replacing the body also removes the live cancel button atomically.
- */
+/** Bounded single-line conversation preview, without splitting Unicode code points. */
+export function progressSummary(text: string): string {
+  const points = Array.from(text.replace(/\s+/g, ' ').trim())
+  return points.length <= 50 ? points.join('') : points.slice(0, 47).join('') + '...'
+}
+
+/** Full terminal content, including the removal of the live cancel button. */
 export function completedProgressCard(
   status: 'done' | 'cancelled' | 'failed',
   text: string,
   stats?: CardCompletionStats,
+  streamingMode = false,
 ): Record<string, unknown> {
   const labels = {
     done: ['已完成', 'green'],
@@ -174,7 +178,7 @@ export function completedProgressCard(
   const footer = statsFooter(stats)
   return {
     ...header(title, template),
-    config: { update_multi: true, streaming_mode: false },
+    config: { update_multi: true, streaming_mode: streamingMode, summary: { content: progressSummary(text) } },
     body: { elements: [
       { tag: 'markdown', element_id: PROGRESS_ELEMENT_ID, content: text },
       ...(footer ? [
