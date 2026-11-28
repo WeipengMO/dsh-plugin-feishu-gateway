@@ -1001,7 +1001,9 @@ export class FeishuGateway {
             this.logger.warn('Feishu CardKit final delivery failed; falling back to text')
           }
         }
-        if (!deliveredAsCard) {
+        if (deliveredAsCard) {
+          await this.replyCompletionNotice(record, 'done')
+        } else {
           await this.replyDiagnostic(record, answer,
             `reply:${record.messageId}`, text ? this.config.replyFormat : 'text')
         }
@@ -1064,6 +1066,11 @@ export class FeishuGateway {
           const closing = await withTimeout(turn.stream.close(progressStatus), 5_000)
           if (closing.timedOut) this.logger.warn('Feishu CardKit stream cleanup exceeded deadline')
         } catch { this.logger.warn('Feishu CardKit stream cleanup failed') }
+        // Timeout/failed paths already send a diagnostic. Explicit cancellation
+        // otherwise has no terminal message addressed to the original request.
+        if (progressStatus === 'cancelled' && !this.abortController.signal.aborted) {
+          await this.replyCompletionNotice(record, 'cancelled')
+        }
       }
       if (attempted) {
         // Persist an explicit unknown-usage record for failed/cancelled turns.
@@ -1254,6 +1261,23 @@ export class FeishuGateway {
     }
     await this.setChatTitle(existing.sessionId, botId, chatId, senderId, chatType)
     return existing.sessionId
+  }
+
+  /** A separate, best-effort notification; never changes final answer delivery. */
+  private async replyCompletionNotice(record: InboxRecord, status: 'done' | 'cancelled'): Promise<void> {
+    const mode = this.config.completionNotice ?? 'auto'
+    if (!this.config.streamCards || mode === 'off') return
+    try {
+      // Recheck authorization before mentioning the original requester.
+      if (!this.router.decide(this.recordMessage(record)).accepted) return
+      const mention = (mode === 'mention' || (mode === 'auto' && record.chatType === 'group')) &&
+        /^ou_[A-Za-z0-9_-]{2,128}$/.test(record.senderId)
+      const text = (mention ? `<at user_id="${record.senderId}"></at> ` : '') +
+        (status === 'done' ? '任务已完成，结果见上方卡片。' : '任务已取消。此前执行的工具操作可能无法撤销。')
+      await this.replyDiagnostic(record, text, `completion-notice:${record.messageId}`)
+    } catch (error) {
+      this.logger.warn('Feishu completion notice unavailable: %s', String(error))
+    }
   }
 
   private async replyDiagnostic(

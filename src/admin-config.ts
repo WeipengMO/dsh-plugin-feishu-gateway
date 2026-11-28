@@ -52,6 +52,7 @@ export interface ManagedChannelConfig {
   autoConnect?: boolean
   approvalCards?: boolean
   streamCards?: boolean
+  completionNotice?: GatewayConfig['completionNotice']
   approvalTimeoutMs?: number
   streamIntervalMs?: number
 }
@@ -82,7 +83,7 @@ export function validateManagedConfig(value: unknown): ManagedChannelConfig {
   if (!dictionary(value)) throw new Error('managed config must be an object')
   assertFields(value, ['bots', 'allowlist', 'groupPolicy', 'groupSenderAllowlist', 'groups', 'workspace', 'agentWorkspace', 'agentPreset', 'agent', 'replyTimeoutMs', 'maxReplyDurationMs', 'networkProxy', 'replyFormat', 'sendRetries',
     'outboxRetryIntervalMs', 'autoConnect',
-    'approvalCards', 'streamCards', 'approvalTimeoutMs', 'streamIntervalMs'])
+    'approvalCards', 'streamCards', 'completionNotice', 'approvalTimeoutMs', 'streamIntervalMs'])
   const result: ManagedChannelConfig = {}
 
   if (value.bots !== undefined) {
@@ -272,6 +273,11 @@ export function validateManagedConfig(value: unknown): ManagedChannelConfig {
       if (typeof value[field] !== 'boolean') throw new Error(`invalid ${field}`)
       result[field] = value[field]
     }
+  }
+  if (value.completionNotice !== undefined) {
+    if (value.completionNotice !== 'auto' && value.completionNotice !== 'off' &&
+        value.completionNotice !== 'mention' && value.completionNotice !== 'text') throw new Error('invalid completionNotice')
+    result.completionNotice = value.completionNotice
   }
   if (value.approvalTimeoutMs !== undefined)
     result.approvalTimeoutMs = positiveInteger(value.approvalTimeoutMs, 'approvalTimeoutMs', 5_000, 1_800_000)

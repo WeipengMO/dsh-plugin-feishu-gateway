@@ -231,6 +231,8 @@ export interface GatewayConfig {
   /** Advanced Feishu 2.0 cards (off until real-tenant verification). */
   readonly approvalCards: boolean
   readonly streamCards: boolean
+  /** Terminal notice for streaming cards; auto = text in p2p, mention requester in groups. */
+  readonly completionNotice?: 'auto' | 'off' | 'mention' | 'text'
   readonly approvalTimeoutMs: number
   readonly streamIntervalMs: number
   readonly sendRetries: number

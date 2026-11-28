@@ -99,7 +99,8 @@ describe('Feishu callback and native DSH approval integration', () => {
     expect(b.t.streamReplacements).toHaveLength(1)
     expect(JSON.stringify(b.t.streamReplacements[0]?.card)).toContain('已取消')
     expect(JSON.stringify(b.t.streamReplacements[0]?.card)).not.toContain('取消当前任务')
-    expect(b.t.sent.find(x => x.replyToMessageId === 'om_slow')).toBeUndefined()
+    expect(b.t.sent.filter(x => x.replyToMessageId === 'om_slow').map(x => x.text))
+      .toEqual(['任务已取消。此前执行的工具操作可能无法撤销。'])
     await b.gateway.stop()
   })
 
@@ -183,7 +184,8 @@ describe('Feishu callback and native DSH approval integration', () => {
     await b.gateway.whenIdle()
     expect(b.t.streamCards).toHaveLength(1)
     expect(b.t.streamReplacements).toHaveLength(1)
-    expect(b.t.sent.find(x => x.replyToMessageId === 'om_answer')).toBeUndefined()
+    expect(b.t.sent.filter(x => x.replyToMessageId === 'om_answer').map(x => x.text))
+      .toEqual(['任务已完成，结果见上方卡片。'])
     const card = b.t.streamReplacements[0]!.card as any
     expect(card.body.elements[0].content).toBe('final model response')
     expect(card.header.title.content).toBe('已完成')
@@ -200,7 +202,44 @@ describe('Feishu callback and native DSH approval integration', () => {
     await b.gateway.stop()
   })
 
-  it('uses DurableOutbox only when the final CardKit replacement fails', async () => {
+  it('mentions only the original authorized requester in a group completion notice', async () => {
+    const b = await boot(new MockSessionBridge({ reply: 'group answer' }), {
+      streamCards: true, groupPolicy: 'open', groupSenderAllowlist: ['ou_alice', 'ou_bob'],
+      groups: [{ chatId: 'oc_shared', enabled: true, requireMention: false, sessionScope: 'group' }],
+    })
+    await b.t.emitMessage({ messageId: 'om_group_answer', chatId: 'oc_shared',
+      senderId: 'ou_alice', chatType: 'group', text: 'question' })
+    await b.gateway.whenIdle()
+    expect(b.t.streamReplacements).toHaveLength(1)
+    expect(b.t.sent.filter(x => x.replyToMessageId === 'om_group_answer').map(x => x.text))
+      .toEqual(['<at user_id="ou_alice"></at> 任务已完成，结果见上方卡片。'])
+    await b.gateway.stop()
+  })
+
+  it('can disable completion notices without disabling the final card', async () => {
+    const b = await boot(new MockSessionBridge({ reply: 'answer' }), {
+      streamCards: true, completionNotice: 'off',
+    })
+    await b.emit('om_quiet', 'question')
+    await b.gateway.whenIdle()
+    expect(b.t.streamReplacements).toHaveLength(1)
+    expect(b.t.sent).toHaveLength(0)
+    expect(b.gateway.health().processed).toBe(1)
+    await b.gateway.stop()
+  })
+
+  it('does not resend the answer or fail the turn when notice delivery fails', async () => {
+    const b = await boot(new MockSessionBridge({ reply: 'answer' }), { streamCards: true })
+    b.t.sendText = async () => { throw new Error('notification unavailable') }
+    await b.emit('om_notice_failure', 'question')
+    await b.gateway.whenIdle()
+    expect(b.t.streamReplacements).toHaveLength(1)
+    expect(b.gateway.health().processed).toBe(1)
+    expect(b.t.sent).toHaveLength(0)
+    await b.gateway.stop()
+  })
+
+  it('uses DurableOutbox for the full answer only when the final CardKit replacement fails', async () => {
     const b = await boot(new MockSessionBridge({ reply: 'fallback answer' }), { streamCards: true })
     b.t.replaceStreamCard = async () => { throw new Error('CardKit unavailable') }
     await b.emit('om_fallback', 'hello')
@@ -228,7 +267,7 @@ describe('Feishu callback and native DSH approval integration', () => {
     await b.gateway.whenIdle()
     expect(b.t.interactiveCards).toHaveLength(0)
     expect(b.t.streamCards).toHaveLength(0)
-    expect(b.t.sent[0]?.text).toBe('classic')
+    expect(b.t.sent.map(x => x.text)).toEqual(['classic'])
     const result = await b.gateway.answerApproval({ agent: { id: 'unowned' }, toolName: 'bash' },
       async () => 'rejected')
     expect(result).toBe('rejected')

@@ -4,7 +4,8 @@ import type { CardCompletionStats, FeishuCardHandle, FeishuTransport, GatewayLog
 
 /**
  * Best-effort progress UI. On successful CardKit terminal replacement the
- * card IS the final answer; DurableOutbox is only needed as a fallback.
+ * card IS the final answer; Gateway may separately enqueue a short notice.
+ * DurableOutbox carries the full answer only as a fallback.
  * All CardKit writes share one monotonic sequence.
  */
 export class TaskProgressCard {
@@ -100,7 +101,7 @@ export class TaskProgressCard {
   /**
    * true means a final card was acknowledged. false means the caller must
    * use the usual DurableOutbox for a complete text answer.
-   * Cancelled/failed turns are already handled by the gateway's diagnostics.
+   * The gateway owns terminal notices and diagnostics, independently of this UI.
    */
   async close(
     status: 'done' | 'cancelled' | 'failed',
@@ -135,7 +136,7 @@ export class TaskProgressCard {
     }
     try {
       // One full PUT atomically replaces the body and removes cancel, while
-      // setting streaming_mode=false. No second text reply after success.
+      // setting streaming_mode=false. No duplicate full answer after success.
       await this.transport.replaceStreamCard!(cardId, finalCard, ++this.sequence)
       return true
     } catch {

@@ -83,7 +83,9 @@ export const Config: ConfigValidator = Schema.object({
   approvalCards: Schema.boolean().default(false)
     .description('Answer DSH approval/request using authenticated one-shot Feishu cards. Requires DSH approval policy ask.'),
   streamCards: Schema.boolean().default(false)
-    .description('Show optional CardKit streaming progress while final answer stays in durable Outbox.'),
+    .description('Show optional CardKit streaming progress; final text uses durable Outbox if the card fails.'),
+  completionNotice: Schema.union([Schema.const('auto'), Schema.const('off'), Schema.const('mention'), Schema.const('text')]).default('auto')
+    .description('Streaming card terminal notice: auto (private text/group requester mention), off, mention, or text.'),
   approvalTimeoutMs: Schema.number().default(600_000)
     .description('Time limit for one interactive tool approval (ms). Timeout denies.'),
   streamIntervalMs: Schema.number().default(800)
@@ -164,6 +166,8 @@ export function resolveConfig(input: Partial<GatewayConfig> | undefined): Gatewa
     replyFormat: raw.replyFormat === 'markdown' ? 'markdown' : 'text',
     approvalCards: raw.approvalCards === true,
     streamCards: raw.streamCards === true,
+    completionNotice: raw.completionNotice === 'off' || raw.completionNotice === 'mention' || raw.completionNotice === 'text'
+      ? raw.completionNotice : 'auto',
     approvalTimeoutMs: Math.max(5_000, Math.min(1_800_000, numberOr(raw.approvalTimeoutMs, 600_000))),
     streamIntervalMs: Math.max(500, Math.min(5_000, numberOr(raw.streamIntervalMs, 800))),
     sendRetries: numberOr(raw.sendRetries, 3),
@@ -326,6 +330,7 @@ export function redactedConfigSummary(config: GatewayConfig): Record<string, unk
     replyFormat: config.replyFormat,
     approvalCards: config.approvalCards,
     streamCards: config.streamCards,
+    completionNotice: config.completionNotice ?? 'auto',
     proxy: {
       enabled: proxy.enabled,
       urlEnv: proxy.urlEnv,

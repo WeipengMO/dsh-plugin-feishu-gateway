@@ -43,7 +43,7 @@ const VERSION = 1
 const SERVICE = 'dsh-feishu-channel.service'
 const CFG_KEYS = ['bots', 'allowlist', 'groupPolicy', 'groupSenderAllowlist', 'groups', 'workspace', 'agentWorkspace', 'agent', 'agentPreset', 'replyTimeoutMs', 'maxReplyDurationMs', 'networkProxy',
   'replyFormat', 'sendRetries', 'outboxRetryIntervalMs', 'autoConnect',
-  'approvalCards', 'streamCards', 'approvalTimeoutMs', 'streamIntervalMs']
+  'approvalCards', 'streamCards', 'completionNotice', 'approvalTimeoutMs', 'streamIntervalMs']
 // The proxy URL is a write-only secret: stored in its own 0600 file, never in
 // admin-config.json, never echoed back by any management API.
 const DEFAULT_PROXY_ENV = 'FEISHU_CHANNEL_PROXY_URL'
@@ -280,6 +280,10 @@ export function validateConfig(input) {
   for (const key of ['approvalCards', 'streamCards']) if (input[key] !== undefined) {
     if (typeof input[key] !== 'boolean') throw httpError(400, 'invalid ' + key)
     result[key] = input[key]
+  }
+  if (input.completionNotice !== undefined) {
+    if (!['auto', 'off', 'mention', 'text'].includes(input.completionNotice)) throw httpError(400, 'invalid completionNotice')
+    result.completionNotice = input.completionNotice
   }
   if (input.approvalTimeoutMs !== undefined)
     result.approvalTimeoutMs = integer(input.approvalTimeoutMs, 'approvalTimeoutMs', 5000, 1800000)
