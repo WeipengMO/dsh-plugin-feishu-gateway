@@ -93,11 +93,11 @@ function fakeAgents() {
   return { agents, created, resumed, followups, cancels, disposed }
 }
 
-function setup(withAgents = true) {
+function setup(withAgents = true, timeZone?: string) {
   const ctx = new FakeCtx()
   const fake = fakeAgents()
   if (withAgents) ctx.services.set('agents', fake.agents)
-  const bridge = new DshSessionBridge(ctx, silentLogger)
+  const bridge = new DshSessionBridge(ctx, silentLogger, timeZone)
   return { ctx, fake, bridge }
 }
 
@@ -198,7 +198,39 @@ describe('DshSessionBridge', () => {
     expect(fake.followups).toHaveLength(1)
     const message = fake.followups[0] as { role?: string; content?: Array<{ text?: string }> }
     expect(message.role).toBe('user')
-    expect(message.content?.[0]?.text).toBe('hello')
+    expect(message.content?.[0]?.text).toMatch(/^<system-reminder>\nTime sampled while preparing this turn:/)
+    expect(message.content?.[0]?.text).toMatch(/<\/system-reminder>\n\nhello$/)
+  })
+
+  it('samples a fresh configured-zone timestamp on every turn across local midnight', async () => {
+    const { ctx, fake, bridge } = setup(true, 'Asia/Shanghai')
+    vi.useFakeTimers()
+    try {
+      await bridge.create('session-time', '/workspace')
+      for (const [instant, local, prompt] of [
+        ['2026-11-28T15:59:59Z', '2026-11-28T23:59:59+08:00', '最近有什么新闻？'],
+        ['2026-11-28T16:00:01Z', '2026-11-29T00:00:01+08:00', '今天呢？'],
+      ]) {
+        vi.setSystemTime(new Date(instant!))
+        await bridge.submit('session-time', prompt!, new AbortController().signal)
+        const message = fake.followups.at(-1) as { role: string; content: Array<{ text: string }>; source: unknown }
+        expect(message.role).toBe('user')
+        expect(message.source).toEqual({ kind: 'user' })
+        expect(message.content[0]?.text).toContain(`Time sampled while preparing this turn: ${local}[Asia/Shanghai].`)
+        expect(message.content[0]?.text).toContain('Check publication and event timestamps')
+        expect(message.content[0]?.text).toContain(`</system-reminder>\n\n${prompt}`)
+        const waiting = bridge.waitForReply('session-time', { timeoutMs: 1000, signal: new AbortController().signal })
+        ctx.emit('session/event', { id: 'session-time' }, {
+          type: 'assistant/message', data: { message: { content: [{ type: 'text', text: 'done' }] } },
+        })
+        ctx.emit('session/event', { id: 'session-time' }, { type: 'turn/end', data: {} })
+        await waiting
+      }
+      expect(fake.followups).toHaveLength(2)
+    } finally {
+      await bridge.dispose()
+      vi.useRealTimers()
+    }
   })
 
   it('collects durable assistant text and settles on turn/end', async () => {
