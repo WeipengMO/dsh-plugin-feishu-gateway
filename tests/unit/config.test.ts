@@ -27,6 +27,14 @@ describe('resolveConfig', () => {
     expect(config.workspace).toBe(process.cwd())
   })
 
+  it('resolves the turn time zone from the Profile or Host and rejects invalid overrides', () => {
+    expect(resolveConfig({ timeZone: ' Asia/Shanghai ' }).timeZone).toBe('Asia/Shanghai')
+    expect(resolveConfig({ timeZone: 'UTC' }).timeZone).toBe('UTC')
+    expect(resolveConfig({ timeZone: '' }).timeZone).toBe(resolveConfig(undefined).timeZone)
+    expect(() => resolveConfig({ timeZone: 'Invalid/Zone' })).toThrow('invalid gateway timeZone')
+    expect(redactedConfigSummary(resolveConfig({ timeZone: 'Asia/Shanghai' })).timeZone).toBe('Asia/Shanghai')
+  })
+
   it('clamps per-turn idle and absolute runtime limits independently', () => {
     const config = resolveConfig({ replyTimeoutMs: 5_000, maxReplyDurationMs: 60_000 })
     expect(config.replyTimeoutMs).toBe(5_000)
