@@ -216,13 +216,17 @@ async function resultFiles(dir) {
     if (!stat) return []
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('unsafe command results directory')
   }
-  const names = (await fs.readdir(resultsDir)).filter(name =>
-    /^[a-f0-9-]{36}\.json$/.test(name)).sort().slice(-RESULTS_MAX)
+  const candidates = (await fs.readdir(resultsDir)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name))
+  const entries = await Promise.all(candidates.map(async name => {
+    const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
+    return st?.isFile() && !st.isSymbolicLink() ? { name, mtime: st.mtimeMs } : null
+  }))
+  const names = entries.filter(Boolean).sort((a,b) => b.mtime - a.mtime).slice(0, 500).map(x => x.name)
   const rows = []
   for (const name of names) {
     const file = path.join(resultsDir, name)
-    const st = await fs.lstat(file)
-    if (!st.isFile() || st.isSymbolicLink() || st.size > RESULTS_FILE_MAX) continue
+    const st = await fs.lstat(file).catch(() => null)
+    if (!st || !st.isFile() || st.isSymbolicLink() || st.size > RESULTS_FILE_MAX) continue
     let data
     try { data = JSON.parse(await fs.readFile(file, 'utf8')) } catch { continue }
     if (data?.version !== 1 || data.id !== name.slice(0, -5) || data.type !== 'schedule' ||
@@ -234,7 +238,7 @@ async function resultFiles(dir) {
       ...(safeText(data.detail, SUMMARY_MAX) ? { detail: data.detail } : {}),
     })
   }
-  return rows.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0))
+  return rows.sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)).slice(0, RESULTS_MAX)
 }
 
 /** Recent `type:'schedule'` command outcomes only, with bounded detail. */

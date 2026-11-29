@@ -279,12 +279,16 @@ export async function readOpsResults(dir) {
     if (!stat) return []
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('unsafe command results directory')
   }
-  const names = (await fs.readdir(resultsDir)).filter(name =>
-    /^[a-f0-9-]{36}\.json$/.test(name)).sort().slice(-100)
+  const candidates = (await fs.readdir(resultsDir)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name))
+  const entries = await Promise.all(candidates.map(async name => {
+    const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
+    return st?.isFile() && !st.isSymbolicLink() ? { name, mtime: st.mtimeMs } : null
+  }))
+  const names = entries.filter(Boolean).sort((a,b) => b.mtime - a.mtime).slice(0, 500).map(x => x.name)
   const results = []
   for (const name of names) {
-    const st = await fs.lstat(path.join(resultsDir, name))
-    if (!st.isFile() || st.isSymbolicLink() || st.size > 1024) continue
+    const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
+    if (!st || !st.isFile() || st.isSymbolicLink() || st.size > 1024) continue
     let data
     try { data = JSON.parse(await fs.readFile(path.join(resultsDir, name), 'utf8')) }
     catch { continue }
@@ -300,5 +304,5 @@ export async function readOpsResults(dir) {
         ? { detail: data.detail } : {}),
     })
   }
-  return results.sort((a,b) => (b.ts ?? 0) - (a.ts ?? 0))
+  return results.sort((a,b) => (b.ts ?? 0) - (a.ts ?? 0)).slice(0, 100)
 }

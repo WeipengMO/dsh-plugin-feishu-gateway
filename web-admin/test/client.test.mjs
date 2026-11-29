@@ -951,3 +951,17 @@ test('same-level navigation shares a segmented style and usage layout has one ca
   assert.doesNotMatch(css, /fgw-usage-primary-fields > \.fgw-usage-field:nth-child\(3\)/)
   assert.match(css, /@container \(max-width:730px\)/)
 })
+
+test('unrelated settings preserve inherited model and original overrides', () => {
+  const start = source.indexOf('function mergeChangedConfig(')
+  const end = source.indexOf('function textInput(', start)
+  const merge = runInNewContext(source.slice(start, end) + '\nmergeChangedConfig')
+  const inherited = { agent: { provider: 'x', model: 'y', fallbacks: [] }, networkProxy: { enabled: false, fallbackDirect: true, noProxy: 'localhost' }, approvalCards: false }
+  const original = { sendRetries: 2, groupPolicy: 'disabled' }
+  const changed = merge(original, { ...inherited, sendRetries: 2 }, { ...inherited, sendRetries: 3 })
+  assert.deepEqual(JSON.parse(JSON.stringify(changed)), { sendRetries: 3, groupPolicy: 'disabled' })
+  const proxy = merge({ networkProxy: { enabled: true, fallbackDirect: true, urlEnv: 'CUSTOM_PROXY' } },
+    { networkProxy: { enabled: true, fallbackDirect: true } }, { networkProxy: { enabled: true, fallbackDirect: false } })
+  assert.equal(proxy.networkProxy.urlEnv, 'CUSTOM_PROXY')
+  assert.equal(proxy.networkProxy.fallbackDirect, false)
+})

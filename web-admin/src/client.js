@@ -425,7 +425,7 @@ window.__ModuleLoader__.load({
       const dirty = !!state && savedSignature !== null && draftSignature !== savedSignature
       useEffect(() => {
         if (state) { setSavedSignature(draftSignature); setSavedPayload(formConfig()) }
-      }, [state?.revision])
+      }, [state])
       useEffect(() => {
         onDirtyChange?.(dirty)
         return () => onDirtyChange?.(false)

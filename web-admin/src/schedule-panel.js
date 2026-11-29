@@ -226,11 +226,14 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
   // Poll /schedule/results until the enqueued command has an outcome.
   useEffect(() => {
     if (!pendingId) return
-    let attempts = 0
+    let attempts = 0, active = true, inFlight = false
     const timer = setInterval(async () => {
+      if (!active || inFlight || document.visibilityState !== 'visible') return
+      inFlight = true
       attempts += 1
       try {
         const response = await request('/schedule/results')
+        if (!active) return
         const list = Array.isArray(response.commands) ? response.commands : []
         setResults(list)
         const hit = list.find(item => item.id === pendingId)
@@ -242,11 +245,14 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
           }
           setPendingForm(false); setPendingId(null)
           void loadModel()
+          active = false
+          return
         }
       } catch { /* transient read failure: keep polling */ }
-      if (attempts === 12) setNotice('尚未确认执行结果，草稿已保留；继续追踪原命令，请勿重复提交。')
+      finally { inFlight = false }
+      if (active && attempts === 12) setNotice('尚未确认执行结果，草稿已保留；继续追踪原命令，请勿重复提交。')
     }, 2000)
-    return () => clearInterval(timer)
+    return () => { active = false; clearInterval(timer) }
   }, [pendingId, loadModel, pendingForm])
 
   // Debounced, server-side preview of the next triggers (no filesystem writes).
@@ -477,7 +483,7 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
         () => setExpanded(expanded === task.id ? null : task.id), false, true)),
     confirmDelete === task.id && h('div', { className: 'fgw-sched-confirm', role: 'alert' },
       h('span', null, '确认删除任务「', schedBound(task.title, 60), '」？此操作不可撤销。'),
-      action('确认删除', () => void submit({ action: 'delete', taskId: task.id }), busy),
+      action('确认删除', () => void submit({ action: 'delete', taskId: task.id }), busy || Boolean(pendingId)),
       action('取消', () => setConfirmDelete(null), false, true)),
     expanded === task.id && h('div', { className: 'fgw-sched-detail' },
       h('div', { className: 'fgw-sched-detail-actions' },

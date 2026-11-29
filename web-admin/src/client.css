@@ -1634,3 +1634,12 @@
 .fgw-usage-model-bars{gap:12px}
 @container(max-width:410px){.fgw-usage-dashboard .fgw-usage-chart-card{padding:12px}.fgw-usage-inspector-head strong{flex-basis:100%}}
 @media(prefers-reduced-motion:reduce){.fgw-usage-dashboard *{transition:none;animation:none}}
+
+/* Semantic accents and host foreground for page-specific controls. */
+.fgw-number-good,.fgw-profile-sync,.fgw-profile-exists.is-present,.fgw-bot-check.is-ok{color:var(--fgw-good)}
+.fgw-number-warn,.fgw-profile-sync.is-pending,.fgw-profile-dirty,.fgw-sched-active{color:var(--fgw-warn)}
+.fgw-profile-limit-warning,.fgw-group-hint-warn,.fgw-group-chip button:hover,.fgw-archive-delete:not(:disabled),.fgw-skills-danger,.fga-danger-card{color:var(--fgw-danger)}
+.fgw-session-modal-submit:not(.is-danger),.fgw-skills-primary{color:var(--primary-foreground,#fff)}
+.fgw-session-modal-submit.is-danger{background:var(--destructive,#b53239);border-color:var(--destructive,#b53239);color:var(--destructive-foreground,#fff)}
+.fgw-brandmark{background:var(--primary);color:var(--primary-foreground);box-shadow:none}
+.fgw-avatar{color:var(--fgw-chart-accent);background:color-mix(in srgb,var(--fgw-chart-accent) 12%,transparent)}

@@ -323,6 +323,8 @@ function Workbench() {
     conversations: 'tasks', channels: 'bots', analytics: 'usage', operations: 'alerts',
   })
   const [operatorNotice, setOperatorNotice] = useState('')
+  const [operatorPending, setOperatorPending] = useState(null)
+  const operatorSubmitting = React.useRef(false)
   const [selected, setSelected] = useState('overview')
   const [profileUnsaved, setProfileUnsaved] = useState(false)
   const [skillsUnsaved, setSkillsUnsaved] = useState(false)
@@ -338,8 +340,10 @@ function Workbench() {
   const [updatedAt, setUpdatedAt] = useState(null)
   const refreshGeneration = React.useRef(0)
   const pollBusy = React.useRef(false)
+  const loadBusy = React.useRef(false)
   const load = useCallback(async () => {
     const generation = ++refreshGeneration.current
+    loadBusy.current = true
     setUpdating(true)
     try {
       const [data, operations, approvalRead] = await Promise.all([
@@ -355,13 +359,13 @@ function Workbench() {
       setError('')
     } catch (e) {
       if (generation === refreshGeneration.current) { setLive(null); setError(e.message || String(e)) }
-    } finally { setLoading(false); setUpdating(false) }
+    } finally { if (generation === refreshGeneration.current) { loadBusy.current = false; setLoading(false); setUpdating(false) } }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     // Monitoring reads the already-running Gateway's health; no model requests.
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || pollBusy.current) return
+      if (document.visibilityState !== 'visible' || pollBusy.current || loadBusy.current) return
       pollBusy.current = true
       const generation = refreshGeneration.current
       Promise.all([
@@ -428,18 +432,29 @@ function Workbench() {
     if (sectionTab[selected] === id || !confirmLeave()) return
     setSectionTab(current => ({ ...current, [selected]: id }))
   }
+  useEffect(() => {
+    if (!operatorPending) return
+    const result = ops?.commands?.find(item => item.id === operatorPending.id)
+    if (!result) return
+    setOperatorNotice('后台操作结果：' + wbStateLabel(result.state) + (result.detail ? ' · ' + result.detail : ''))
+    setOperatorPending(null)
+  }, [ops, operatorPending])
   const onCommand = async (type, ref) => {
+    if (operatorSubmitting.current || operatorPending) return
     const warning = type === 'cancel-task'
       ? '确认取消这个正在运行的任务？已经执行的外部操作不会自动回滚。'
       : '确认检查并补发 Outbox 中尚未投递且允许重试的消息？不会重复执行 Agent。'
     if (!window.confirm(warning)) return
     setOperatorNotice('')
+    operatorSubmitting.current = true
     try {
       const payload = type === 'cancel-task' ? { type, ref } : { type }
-      await request('/ops/commands', 'POST', payload)
-      setOperatorNotice('操作已提交到 Gateway 队列，尚不代表已执行成功。请稍后在「运维与诊断 → 告警中心」查看结果。')
+      const response = await request('/ops/commands', 'POST', payload)
+      if (response.command?.id) setOperatorPending({ id: response.command.id })
+      setOperatorNotice('操作已入队，等待 Gateway 执行结果。')
       void load()
     } catch (e) { setOperatorNotice('操作提交失败：' + (e.message || String(e))) }
+    finally { operatorSubmitting.current = false }
   }
 
   let body
@@ -507,7 +522,7 @@ function Workbench() {
             value: Array.isArray(flags.allowlist) ? flags.allowlist.length + ' 位允许用户' : '继承原有配置' }),
           h(WbRow, { label: '审批卡片', value: flags.approvalCards ? '已启用' : '未启用' }),
           h(WbRow, { label: '等待审批', value: wbCount(health?.pendingApprovals) }),
-          h(WbRow, { label: '配置状态', value: state?.pendingRestart ? '重启后生效' : '已同步' }))),
+          h(WbRow, { label: '配置状态', value: !health || state?.configApplyStatus === 'unknown' ? '尚未确认' : state?.pendingRestart ? '重启后生效' : '未检测到启动后的文件修改' }))),
       ops?.telemetryAvailable && (ops.summary?.approvals?.length > 0) &&
         h('details', { className: 'fgw-security-details' },
           h('summary', null, '最近审批安全事件（' + ops.summary.approvals.length + '）'),
@@ -591,7 +606,13 @@ function Workbench() {
             'aria-selected': sectionTab[selected] === id, onClick: () => changeTab(id) }, label)))),
       loading && !state && h('div', { className: 'fgw-caution' }, '正在读取管理服务…'),
       error && h('div', { className: 'fgw-alert', role: 'alert' }, '管理服务暂不可用：', error),
-      operatorNotice && h('div', { className: 'fgw-caution', role: 'status' }, operatorNotice),
+      state?.pendingRestart && h('div', { className: 'fgw-caution', role: 'status' },
+        '检测到启动后配置修改，需重启通道后验证生效。', health?.activeTurns > 0 ? ' 当前有任务正在运行，请等待完成。' : ''),
+      state && !health && h('div', { className: 'fgw-caution', role: 'status' }, 'Gateway 实时状态不可用；无法确认当前任务及配置生效状态。'),
+      operatorNotice && h('div', { className: 'fgw-caution', role: 'status' }, operatorNotice,
+        operatorPending && h('button', { type: 'button', className: 'fgw-refresh', onClick: () => {
+          setOperatorPending(null); setOperatorNotice('已停止前端追踪；命令可能仍在执行，请先核对操作审计，不要重复提交。')
+        } }, '停止追踪')),
       state && body,
       !state && !loading && h(WbEmpty, { headline: '无法获取管理数据', description: '请检查 DSH Web 的飞书管理插件是否已加载，以及 feishu-channel 服务是否运行。' }),
       selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('footer', { className: 'fgw-footnote' }, 'DSH 原生插件扩展 · 仅使用现有认证 API · 15 秒可见页轻量刷新')))
