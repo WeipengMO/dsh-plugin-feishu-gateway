@@ -89,3 +89,9 @@ Codex 的设计核心是**根据实际上下文窗口的压力**触发压缩，�
 7. 手动发送 `/compact`，确认 `compaction/start.turn === null`，手动计数增加，自动计数不应增加；未达到阈值且未手动压缩时不得凭累计 Token 用量计入压缩。
 8. 缺失压缩服务时显示“未检测到”；仅服务存在但还没有自动压缩记录时显示“未验证”，绝不能将“服务可用”等同于“auto 已启用”。失败/重复 end 事件不得增加成功次数，摘要及原始错误不应出现在后台 DTO 中。
 
+
+## 与 Codex / OpenClaw 的机制对照（2026-11-29）
+
+- [Codex auto-compact window state](https://github.com/openai/codex/blob/main/codex-rs/core/src/state/auto_compact_window.rs)：按当前上下文窗口维护 prefill 与使用量基线；每个窗口的提醒/回退有一次性标记，压缩换窗时重置。不是累计账单 token 定时清理。
+- [OpenClaw compaction](https://docs.openclaw.ai/reference/session-management-compaction/compaction)：依据有效上下文窗口、预留预算和真实溢出，主动维护或恢复；[原生后端](https://docs.openclaw.ai/plugins/cli-backend-plugins) 自己管理压缩时，不再运行另一套 safeguard 摘要器。
+- 本插件继续委托 DSH 原生引擎处理阈值、检查点、重试和并发。会话中心独立「上下文管理」标签显示真实观测，不能读取可靠 auto 配置时明确未验证。不得用回收站定时器、累计 token 或定时调用 /compact 模拟自动压缩。
