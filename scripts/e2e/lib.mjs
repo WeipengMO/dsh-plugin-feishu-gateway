@@ -254,7 +254,14 @@ export function evaluateIsolation(result) {
   const kinds = ['timeout', 'cancel', 'error']
   return {
     allScenariosPresent: kinds.every((k) => Boolean(iso[k])),
-    allCreateNewSession: kinds.every((k) => iso[k]?.newSession === true),
+    // A "timeout" scenario that never actually timed out proves nothing, so the
+    // deadline is asserted explicitly. After a timeout the gateway may either
+    // isolate the Session or retain it once DSH confirms the Agent is idle; the
+    // diagnostic it sends must match the branch that really ran.
+    timeoutFired: iso.timeout?.timedOut === true,
+    timeoutBranchConsistent: iso.timeout?.branchConsistent === true,
+    cancelIsolated: iso.cancel?.newSession === true,
+    errorIsolated: iso.error?.newSession === true,
     noOldTextLeaked: kinds.every((k) => iso[k]?.oldTextLeaked === false),
     noCrossAttributedEvents: ev.crossAttributed === 0,
   }

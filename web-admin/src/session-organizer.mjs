@@ -288,7 +288,7 @@ export async function sessionOrganizationInventory(stateDir, services, query = {
       typeof services.deleter?.delete === 'function',
     deleteUnavailableReason: data.runtime.stale ? '飞书通道状态未确认，暂时不能删除。' :
       typeof services.deleter?.delete === 'function' ? null :
-      '未检测到 @michengai/dsh-archive-manager 的删除功能。可选安装至 DSH Web 的 web Profile；未安装不影响其他功能。',
+      '未检测到 @michengai/dsh-archive-manager 的删除功能或原生会话状态服务。请检查 DSH Web 的 web Profile；其他功能不受影响。',
     note: 'Native DSH header inventory only. Archive hides Session history; no native data is deleted.' }
 }
 export function reconcileSessionOrganization(stateDir, services, options = {}) {
@@ -668,16 +668,17 @@ export function archiveManagerDeleteAvailable(registry) {
 }
 
 export function createArchiveManagerDeleter(registry, persistence, sessions) {
-  if (!archiveManagerDeleteAvailable(registry)) return null
+  // The archive manager can detach live sessions. Missing live-store access
+  // is unknown, not proof that deletion is safe. Disable the adapter entirely.
+  if (!archiveManagerDeleteAvailable(registry) || typeof sessions?.get !== 'function') return null
   return {
     isLive: sessionId => {
       // dsh-archive-manager itself can detach a live session before removing
       // it. The Feishu Admin never intentionally permits that behaviour.
-      if (typeof sessions?.get !== 'function') return false
       return sessions.get(sessionId) !== undefined
     },
     async inspect(sessionId) {
-      if (typeof sessions?.get === 'function' && sessions.get(sessionId) !== undefined)
+      if (sessions.get(sessionId) !== undefined)
         throw Object.assign(new Error('会话正在执行，不能删除'), { status: 409 })
       const metadata = await registry.archivedSessionMetadata()
       if (!Array.isArray(metadata?.items) ||
@@ -689,7 +690,7 @@ export function createArchiveManagerDeleter(registry, persistence, sessions) {
     async delete(sessionId, options) {
       if (options?.force !== false || options?.backup !== false)
         throw Object.assign(new Error('unsafe delete options'), { status: 400 })
-      if (typeof sessions?.get === 'function' && sessions.get(sessionId) !== undefined)
+      if (sessions.get(sessionId) !== undefined)
         throw Object.assign(new Error('会话正在执行，不能删除'), { status: 409 })
       const result = await registry.deleteSession(sessionId)
       if (result?.deleted !== true)
@@ -716,7 +717,7 @@ function deletionService(services) {
   const deleter = services.deleter
   if (!deleter || typeof deleter.inspect !== 'function' ||
     typeof deleter.delete !== 'function') {
-    throw Object.assign(new Error('未检测到 @michengai/dsh-archive-manager 删除功能，请确认已安装在 web Profile 并启用'), { status: 501 })
+    throw Object.assign(new Error('未检测到 @michengai/dsh-archive-manager 删除功能或原生会话状态服务，请检查 web Profile'), { status: 501 })
   }
   return deleter
 }

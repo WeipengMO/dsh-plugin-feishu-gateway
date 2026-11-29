@@ -46,7 +46,9 @@ export async function withRetry<T>(operation: () => Promise<T>, options: RetryOp
       await sleep(jittered, options.signal)
     }
   }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError))
+  // Preserve transport error metadata (including non-Error SDK rejections).
+  // The caller may classify the final failure again to decide whether to park it.
+  throw lastError
 }
 
 export function sleep(ms: number, signal?: AbortSignal): Promise<void> {

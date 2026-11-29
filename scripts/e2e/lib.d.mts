@@ -66,7 +66,10 @@ export declare function evaluateResume(result: unknown, token?: string): {
 
 export declare function evaluateIsolation(result: unknown): {
   allScenariosPresent: boolean
-  allCreateNewSession: boolean
+  timeoutFired: boolean
+  timeoutBranchConsistent: boolean
+  cancelIsolated: boolean
+  errorIsolated: boolean
   noOldTextLeaked: boolean
   noCrossAttributedEvents: boolean
 }

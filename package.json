@@ -78,7 +78,11 @@
     "e2e:real-llm": "node scripts/e2e/run.mjs session-bridge --llm real",
     "e2e:daemon-smoke": "node scripts/e2e/run.mjs daemon-smoke",
     "e2e:feishu": "node scripts/e2e/run.mjs feishu --llm real",
-    "release:check": "node scripts/release-preflight.mjs"
+    "release:check": "node scripts/release-preflight.mjs",
+    "acceptance:env": "node scripts/acceptance/env.mjs",
+    "acceptance:lifecycle": "node scripts/acceptance/lifecycle.mjs",
+    "acceptance:upgrade": "node scripts/acceptance/upgrade.mjs",
+    "test:browser": "node --test tests/browser/admin-ui.test.mjs"
   },
   "packageManager": "pnpm@12.18.0",
   "repository": {

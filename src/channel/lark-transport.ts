@@ -306,6 +306,9 @@ export class LarkTransport implements FeishuTransport {
     this.ws = new mod.WSClient({
       ...common,
       ...(wsAgent ? { agent: wsAgent } : {}),
+      // SDK 1.76.0 disables its post-ping liveness watchdog by default.
+      // Terminate a black-holed socket so SDK autoReconnect can recover it.
+      wsConfig: { pingTimeout: 10 },
       autoReconnect: true,
       onReady: () => {
         if (this.stopped || generation !== this.wsGeneration) return

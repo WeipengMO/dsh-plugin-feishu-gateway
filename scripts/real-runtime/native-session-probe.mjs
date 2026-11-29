@@ -223,7 +223,9 @@ export function apply(ctx, config) {
     const tT = new MockFeishuTransport('default')
     const gwT = createGateway({
       stateDir: STATE_DIR, allowlist: ['ou_test'], offline: true,
-      workspace: WORKSPACE, replyTimeoutMs: 200, sendRetries: 1,
+      // resolveConfig() floors replyTimeoutMs at 5 s; a shorter value is
+      // silently raised, so the slow turn must exceed 5 s to time out at all.
+      workspace: WORKSPACE, replyTimeoutMs: 5_000, sendRetries: 1,
       autoConnect: true, diagnoseOnStart: false,
     }, { ctx, transports: [tT], logger })
     instrumentBridge(gwT.bridge)
@@ -237,7 +239,7 @@ export function apply(ctx, config) {
     const repliesSince = (t, n) => t.sent.slice(n).map((s) => String(s.text))
 
     let n = tT.sent.length
-    await tT.emitMessage({ senderId: 'ou_test', chatId: 'oc_iso_t', messageId: 'iso-timeout', text: 'DELAY_MARKER 请记住字符串 ISO-TIMEOUT.' })
+    await tT.emitMessage({ senderId: 'ou_test', chatId: 'oc_iso_t', messageId: 'iso-timeout', text: 'SLOW_MARKER 请记住字符串 ISO-TIMEOUT.' })
     await gwT.whenIdle()
     const sidT1 = lastSid()
     const timeoutReplies = repliesSince(tT, n)
@@ -249,10 +251,23 @@ export function apply(ctx, config) {
     const sidT2 = lastSid()
     const afterTimeoutReplies = repliesSince(tT, n)
     result.turns.push({ kind: 'after-timeout', sessionId: sidT2, replies: afterTimeoutReplies, health: gwT.health(), snapshot: snapshot('after-timeout-followup', sidT2) })
+    const timeoutDiagnostic = timeoutReplies.find((x) => x.includes('执行超时')) || null
+    // The gateway may KEEP the binding after a timeout, but only when DSH
+    // confirms the native Agent became idle; the diagnostic states which branch
+    // ran ("原会话已保留" vs "原会话已隔离"). Pin that contract instead of
+    // assuming isolation always happens.
+    const retained = Boolean(timeoutDiagnostic?.includes('原会话已保留'))
+    const isolated = Boolean(timeoutDiagnostic?.includes('原会话已隔离'))
     result.isolation.timeout = {
+      timedOut: timeoutDiagnostic !== null,
       newSession: sidT1 !== sidT2,
       oldTextLeaked: afterTimeoutReplies.some((x) => x.includes('ISO-TIMEOUT')),
-      diagnostic: timeoutReplies[0] || null,
+      diagnostic: timeoutDiagnostic,
+      retained,
+      isolated,
+      // A diagnostic must claim exactly one branch, and the observed Session
+      // identity must match it.
+      branchConsistent: retained !== isolated && (retained ? sidT1 === sidT2 : sidT1 !== sidT2),
     }
 
     // CANCEL: drive the REAL bridge directly with an AbortController.
@@ -316,13 +331,34 @@ export function apply(ctx, config) {
     }
     result.registry = await registryState()
 
-    // Late events from old sessions must not be attributed to a new session.
+    // A retired Session must not keep emitting events once the replacement
+    // Session has started: that would mean two native turns ran concurrently
+    // under different bindings (cross-attribution / overlap).
+    const pairs = [
+      { kind: 'timeout', oldId: sidT1, newId: sidT2, isolated: sidT1 !== sidT2 },
+      { kind: 'error', oldId: sidE1, newId: sidE2, isolated: sidE1 !== sidE2 },
+      { kind: 'cancel', oldId: sidC1, newId: sidC2, isolated: sidC1 !== sidC2 },
+    ]
+    const overlaps = []
+    for (const pair of pairs) {
+      if (!pair.isolated || !pair.oldId || !pair.newId) continue
+      const oldEvents = result.events.filter((e) => e.sessionId === pair.oldId)
+      const newEvents = result.events.filter((e) => e.sessionId === pair.newId)
+      if (newEvents.length === 0) {
+        overlaps.push({ kind: pair.kind, reason: 'replacement Session emitted no events' })
+        continue
+      }
+      const newStart = Math.min(...newEvents.map((e) => e.at))
+      const late = oldEvents.filter((e) => e.at >= newStart).length
+      if (late > 0) overlaps.push({ kind: pair.kind, oldEventsAfterNewStart: late })
+    }
     const oldIds = [sidT1, sidE1, sidC1].filter(Boolean)
     const newIds = [sidT2, sidE2, sidC2].filter(Boolean)
     result.isolation.eventIsolation = {
       oldSessionEventCounts: Object.fromEntries(oldIds.map((id) => [id, result.events.filter((e) => e.sessionId === id).length])),
       newSessionEventCounts: Object.fromEntries(newIds.map((id) => [id, result.events.filter((e) => e.sessionId === id).length])),
-      crossAttributed: result.events.filter((e) => oldIds.includes(e.sessionId) && newIds.includes(e.sessionId)).length,
+      crossAttributed: overlaps.length,
+      overlaps,
       errorSessionEvents: result.events.filter((e) => e.sessionId === sidE1).map((e) => e.type),
     }
   }
