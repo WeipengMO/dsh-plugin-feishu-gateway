@@ -94,15 +94,16 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
   const snapshot = ops.snapshot
   const summary = ops.summary ?? {}
   const events = ops.events ?? []
-  const active = snapshot?.stale ? [] : snapshot?.tasks ?? []
+  const liveKnown = !!snapshot && !snapshot.stale
+  const active = liveKnown ? snapshot.tasks ?? [] : []
   const sessions = snapshot?.sessions ?? []
   if (kind === 'tasks') return h(React.Fragment, null,
     h('div', { className: 'fgw-metrics fgw-metrics-three' },
-      h(WbMetric, { title: '当前任务', value: wbCount(active.length), caption: '来自 Gateway 运行时快照' }),
+      h(WbMetric, { title: '当前任务', value: liveKnown ? wbCount(active.length) : '—', caption: liveKnown ? '来自 Gateway 运行时快照' : '快照缺失或过期' }),
       h(WbMetric, { title: '执行完成', value: wbCount(events.filter(x => x.kind === 'task' && x.state === 'done').length), caption: '有限期审计窗口' }),
       h(WbMetric, { title: '任务异常', value: wbCount(events.filter(x => x.kind === 'task' && x.state === 'failed').length), caption: '有限期审计窗口' })),
     h(WbBlock, { title: '执行中任务', aside: '每 15 秒同步' },
-      h(OpsTable, { rows: active, empty: '当前没有活跃任务',
+      !liveKnown ? h(WbEmpty, { headline: '实时任务状态未知', description: '监控快照缺失或已过期，请检查连接。' }) : h(OpsTable, { rows: active, empty: '当前没有活跃任务',
         columns: [
           { key: 'ref', title: '任务编号', render: x => h('code', { title: x.ref }, x.ref.slice(0, 10)) },
           { key: 'botId', title: '机器人' },
@@ -119,8 +120,8 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
   if (kind === 'messages') return h(React.Fragment, null,
     h('div', { className: 'fgw-metrics fgw-metrics-three' },
       h(WbMetric, { title: '近期消息', value: wbCount(summary.messages?.length), caption: '脱敏事件汇总' }),
-      h(WbMetric, { title: '入站等待', value: wbCount(snapshot?.stats?.inboxPending) }),
-      h(WbMetric, { title: '出站等待', value: wbCount(snapshot?.stats?.outboxPending) })),
+      h(WbMetric, { title: '入站等待', value: wbCount(liveKnown ? snapshot?.stats?.inboxPending : undefined) }),
+      h(WbMetric, { title: '出站等待', value: wbCount(liveKnown ? snapshot?.stats?.outboxPending : undefined) })),
     h(WbBlock, { title: '消息生命周期', aside: '最多最近 100 条；不展示私聊正文' },
       h(OpsTable, { rows: summary.messages, empty: '没有可用的生命周期事件',
         columns: [
@@ -132,7 +133,7 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
           { key: 'elapsedMs', title: '任务耗时', render: x => x.elapsedMs === undefined ? '—' : wbAge(x.elapsedMs) },
         ] })),
     h(OpsNote, null, '状态“结果待确认（uncertain）”表示执行情况尚未确定。为避免重复修改外部系统，不会自动重新执行 Agent。'),
-    snapshot?.stats?.outboxPending > 0 && h(OpsAction, {
+    liveKnown && snapshot?.stats?.outboxPending > 0 && h(OpsAction, {
       label: '重试发送待发消息', onClick: () => onCommand('retry-outbox'),
     }),
     h(OpsNote, null, '仅重新检查仍允许重试的消息，不会重新执行 Agent，也不会发送已永久失败的消息。'))

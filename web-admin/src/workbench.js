@@ -336,39 +336,45 @@ function Workbench() {
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState(null)
+  const refreshGeneration = React.useRef(0)
+  const pollBusy = React.useRef(false)
   const load = useCallback(async () => {
+    const generation = ++refreshGeneration.current
     setUpdating(true)
     try {
       const [data, operations, approvalRead] = await Promise.all([
         request('/state'), request('/ops').catch(() => null),
         request('/approvals').catch(() => null),
       ])
+      if (generation !== refreshGeneration.current) return
       setState(data)
       setOps(operations)
       setApprovals(approvalRead?.model ?? null)
       setLive(data.health?.health ?? null)
-      setUpdatedAt(new Date())
+      if (data.health?.health) setUpdatedAt(new Date())
       setError('')
     } catch (e) {
-      setLive(null)
-      setError(e.message || String(e))
+      if (generation === refreshGeneration.current) { setLive(null); setError(e.message || String(e)) }
     } finally { setLoading(false); setUpdating(false) }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     // Monitoring reads the already-running Gateway's health; no model requests.
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible' || pollBusy.current) return
+      pollBusy.current = true
+      const generation = refreshGeneration.current
       Promise.all([
         request('/health').catch(() => null),
         request('/ops').catch(() => null),
         request('/approvals').catch(() => null),
       ]).then(([data, operations, approvalRead]) => {
+        if (generation !== refreshGeneration.current) return
         setLive(data?.health?.health ?? null)
         setOps(operations)
         setApprovals(approvalRead?.model ?? null)
-        setUpdatedAt(new Date())
-      })
+        if (data?.health?.health) setUpdatedAt(new Date())
+      }).finally(() => { pollBusy.current = false })
     }, 15000)
     return () => clearInterval(timer)
   }, [])
@@ -454,7 +460,7 @@ function Workbench() {
                 alert.botId ? ' · ' + alert.botId : ''))) :
           h('p', { className: 'fgw-muted' }, '暂无当前规则告警。')),
       ops?.telemetryAvailable && h(WbBlock, { title: '实时任务', aside: '来自 Gateway 快照' },
-        h(OpsTable, { rows: ops.snapshot?.stale ? [] : ops.snapshot?.tasks,
+        (!ops.snapshot || ops.snapshot.stale || !health) ? h(WbEmpty, { headline: '实时任务状态未知', description: 'Gateway 或监控快照暂不可用，请稍后刷新。' }) : h(OpsTable, { rows: ops.snapshot.tasks,
           empty: '当前没有活跃任务',
           columns: [
             { key: 'ref', title: '任务', render: x => h('code', null, x.ref.slice(0, 10)) },
@@ -477,7 +483,7 @@ function Workbench() {
           h(WbRow, { label: '待审批', value: wbCount(health?.pendingApprovals) }),
           state?.pendingRestart && h('div', { className: 'fgw-caution' }, '配置已更新，尚待重启 Gateway 生效。'))),
       h('p', { className: 'fgw-overview-footnote' },
-        '投递明细和去重记录请在「会话与消息 → 消息投递」中查看。'))
+        '投递明细和去重记录请在「任务与消息 → 消息投递」中查看。'))
   } else if (selected === 'channels' && sectionTab.channels === 'bots') {
     body = h(BotManagementPanel, { state, health, onChanged: load, onDirtyChange: setBotUnsaved })
   } else if (selected === 'channels' && sectionTab.channels === 'groups') {
@@ -567,7 +573,7 @@ function Workbench() {
           h('h1', null, WORKBENCH_NAV.find(x => x[0] === selected)?.[1] || '飞书管理'),
           !tabs.length && h('p', { className: 'fgw-section-description' }, WORKBENCH_DESCRIPTIONS[selected])),
         h('div', { className: 'fgw-top-actions' },
-          selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('span', { className: 'fgw-muted' }, updatedAt ? '更新 ' + updatedAt.toLocaleTimeString() : '尚未更新'),
+          selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('span', { className: 'fgw-muted' }, updatedAt ? '健康状态上次成功更新 ' + updatedAt.toLocaleTimeString() : '尚未更新'),
           selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && selected !== 'automation' && selected !== 'sessions' && !hasLocalRefresh &&
             h('button', { className: 'fgw-refresh fgw-refresh-action', type: 'button', disabled: updating,
               onClick: refresh }, updating ? '刷新中…' : '刷新'))),

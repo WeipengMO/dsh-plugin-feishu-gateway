@@ -185,7 +185,9 @@ function FeishuNativeSessionLedger({ mode = 'history' }) {
   const [notice, setNotice] = useState('')
   // Selection is retained across pages of one search, capped at 20 records.
   const [selected,setSelected]=useState([])
+  const generationRef = React.useRef(0)
   const refresh = useCallback(async () => {
+    const generation = ++generationRef.current
     setBusy(true)
     try {
       const params = new URLSearchParams({
@@ -198,12 +200,13 @@ function FeishuNativeSessionLedger({ mode = 'history' }) {
         request('/sessions/ledger?' + params.toString()),
         request('/sessions/organizer')
       ])
+      if (generation !== generationRef.current) return
       setReport(ledger.report)
       setPlan(organizer.report)
       setSettings(organizer.settings)
       setError('')
-    } catch (e) { setError(e.message || String(e)) }
-    finally { setBusy(false) }
+    } catch (e) { if (generation === generationRef.current) setError(e.message || String(e)) }
+    finally { if (generation === generationRef.current) setBusy(false) }
   }, [query, reveal])
   useEffect(() => { void refresh() }, [refresh])
   const filter = (key,value) => {setSelected([]);setQuery(old => ({ ...old, [key]:value, page:1 }))}

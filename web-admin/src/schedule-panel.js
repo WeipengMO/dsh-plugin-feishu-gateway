@@ -168,6 +168,8 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
   const [expanded, setExpanded] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [pendingId, setPendingId] = useState(null)
+  const [pendingForm, setPendingForm] = useState(false)
+  const createIntent = React.useRef(null)
   const [form, setForm] = useState(schedDefaultForm())
   const [editing, setEditing] = useState(null)
   const [formOpen, setFormOpen] = useState(false)
@@ -213,6 +215,7 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
         '）：仅代表已提交到 Gateway 队列，正在等待执行结果。')
       setPendingId(response.command && response.command.id ? response.command.id : null)
       setConfirmDelete(null)
+      setPendingForm(schedule.action === 'create' || schedule.action === 'update')
       if (onChanged) onChanged()
       return true
     } catch (e) {
@@ -233,14 +236,18 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
         const hit = list.find(item => item.id === pendingId)
         if (hit) {
           setNotice(schedResultMessage(hit.state, hit.detail))
-          setPendingId(null)
+          if (pendingForm && hit.state === 'completed') {
+            setFormOpen(false); setEditing(null); setForm(schedDefaultForm()); setPreview(null)
+            createIntent.current = null
+          }
+          setPendingForm(false); setPendingId(null)
           void loadModel()
         }
       } catch { /* transient read failure: keep polling */ }
-      if (attempts >= 12) setPendingId(null)
+      if (attempts === 12) setNotice('尚未确认执行结果，草稿已保留；继续追踪原命令，请勿重复提交。')
     }, 2000)
     return () => clearInterval(timer)
-  }, [pendingId, loadModel])
+  }, [pendingId, loadModel, pendingForm])
 
   // Debounced, server-side preview of the next triggers (no filesystem writes).
   useEffect(() => {
@@ -267,19 +274,26 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
   const allowedUsers = Array.isArray(flags.allowlist) ? flags.allowlist : []
   const allowedGroups = (Array.isArray(flags.groups) ? flags.groups : [])
     .filter(group => group && group.enabled !== false && groupPolicy !== 'disabled' && typeof group.chatId === 'string')
-  const setF = (key, value) => setForm(previous => ({ ...previous, [key]: value }))
+  const setF = (key, value) => { if (!busy && !pendingId) setForm(previous => ({ ...previous, [key]: value })) }
 
+  const canReplaceForm = () => !pendingId && !busy && (!formDirty || window.confirm('放弃当前未保存的任务草稿？'))
   const openCreate = () => {
+    if (!canReplaceForm()) return
+    createIntent.current = null
     const next = schedDefaultForm()
     setEditing(null); setForm(next); setFormBaseline(JSON.stringify(next)); setFormOpen(true)
     setTab('tasks'); setExpanded(null); setPreview(null)
   }
   const openEdit = task => {
+    if (!canReplaceForm()) return
+    createIntent.current = null
     const next = schedFormFromTask(task)
     setEditing(task); setForm(next); setFormBaseline(JSON.stringify(next)); setFormOpen(true)
     setTab('tasks'); setExpanded(null); setPreview(null)
   }
   const openClone = task => {
+    if (!canReplaceForm()) return
+    createIntent.current = null
     const copy = schedFormFromTask(task)
     const next = { ...copy, title: (copy.title + '（副本）').slice(0, 120) }
     setEditing(null); setForm(next); setFormBaseline(JSON.stringify(next))
@@ -301,13 +315,13 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
       spec: schedFormToSpec(form), notify: form.notify, delivery: schedBuildDelivery(form) }
     // Do not destroy the user's prompt or scheduling details unless Gateway
     // actually accepted the command. Rejected/failed requests retain the draft.
+    const signature = JSON.stringify(common)
+    if (!editing && createIntent.current?.signature !== signature)
+      createIntent.current = { signature, ref: schedUuid() }
     const command = editing
       ? { action: 'update', taskId: editing.id, ...common, expectedUpdatedAt: editing.updatedAt || null }
-      : { action: 'create', clientRef: schedUuid(), ...common }
-    void submit(command).then(accepted => {
-      if (!accepted) return
-      setFormOpen(false); setEditing(null); setForm(schedDefaultForm()); setPreview(null)
-    })
+      : { action: 'create', clientRef: createIntent.current.ref, ...common }
+    void submit(command)
   }
 
   // Tabs are constructed eagerly, before the `content` branch below.
@@ -430,8 +444,8 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
             '计算中…或该调度在 366 天内没有未来触发。') : null),
       h('div', { className: 'fga-inline-actions' },
         action(editing ? '保存修改' : '创建任务', save, busy || Boolean(pendingId)),
-        action('取消', () => { setFormOpen(false); setEditing(null); setForm(schedDefaultForm()); setPreview(null) },
-          false, true)),
+        action('取消', () => { if (!canReplaceForm()) return; setFormOpen(false); setEditing(null); setForm(schedDefaultForm()); setPreview(null) },
+          busy || Boolean(pendingId), true)),
       editing && h('p', { className: 'fgw-muted' },
         '保存携带 expectedUpdatedAt；若任务已被其他操作修改，Gateway 返回冲突，请刷新后重试。')))
 
