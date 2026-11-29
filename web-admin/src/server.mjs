@@ -303,6 +303,12 @@ async function existingRegular(filename) {
     throw error
   }
 }
+async function regularMtime(filename) {
+  try {
+    const st = await fs.lstat(filename)
+    return st.isFile() && !st.isSymbolicLink() ? st.mtimeMs : 0
+  } catch (e) { if (e.code === 'ENOENT') return 0; throw e }
+}
 async function configFile(filename) {
   if (!(await existingRegular(filename))) return { config: {}, revision: sha('absent'), mtimeMs: 0 }
   const raw = await fs.readFile(filename, 'utf8')
@@ -907,10 +913,15 @@ export function createAdminHandler(options = {}) {
           // the channel snapshot only if the local service is unavailable.
           readLiveAgentPresets(getAgentPresets),
         ])
-        const startedAt = health?.health?.uptimeMs == null ? 0 : Date.now() - health.health.uptimeMs
+        const uptime = health?.health?.uptimeMs
+        const startedAt = Number.isFinite(uptime) && uptime > 0 && health.health.status !== 'stopped'
+          ? Date.now() - uptime : 0
+        const configMtimes = await Promise.all([proxyFile, envFile, execOverlay].map(regularMtime))
+        const pendingRestart = Boolean(startedAt && Math.max(current.mtimeMs, ...configMtimes) > startedAt)
+        const configApplyStatus = !startedAt ? 'unknown' : pendingRestart ? 'restart-required' : 'no-newer-files'
         return json(res, 200, { ok: true, apiVersion: VERSION, config: current.config,
           revision: current.revision, source: current.mtimeMs ? 'managed' : 'profile',
-          pendingRestart: Boolean(current.mtimeMs && startedAt && current.mtimeMs > startedAt),
+          pendingRestart, configApplyStatus,
           health, service, credentials, bots, networkProxy,
           // Explicit selections for the admin form; null means "unknown", never
           // a fabricated default route.
@@ -1498,7 +1509,11 @@ export function createAdminHandler(options = {}) {
       }
       if (req.method === 'POST' && route === PREFIX + '/restart') {
         return await serializeMutation(async () => {
-          await readBody(req)
+          const body = await readBody(req)
+          exactKeys(body, [])
+          const health = await loopback(healthPort, '/health')
+          if (health?.health?.activeTurns > 0 || health?.health?.pendingApprovals > 0)
+            throw httpError(409, 'active tasks or approvals; wait for completion before restart')
           try { await execFile('systemctl', ['--user', 'restart', unit], { timeout: 12000 }) }
           catch { throw httpError(503, 'systemd user service unavailable; configure ' + unit + ' and retry') }
           return json(res, 200, { ok: true, requested: true })
