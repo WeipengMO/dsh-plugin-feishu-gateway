@@ -12,13 +12,38 @@ window.__ModuleLoader__.load({
       const headers = method === 'GET' ? {} : {
         'content-type': 'application/json', 'x-dsh-feishu-admin': '1'
       }
+      const controller = method === 'GET' && typeof AbortController === 'function' ? new AbortController() : null
+      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null
       return fetch(API + endpoint, { method, headers, credentials: 'same-origin', cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) })
         .then(async response => {
           const result = await response.json().catch(() => ({}))
           if (!response.ok || !result.ok) throw Error(result.error || ('HTTP ' + response.status))
           return result
-        })
+        }).catch(error => {
+          if (controller?.signal.aborted) throw Error('读取管理数据超时，请刷新重试')
+          throw error
+        }).finally(() => { if (timer !== null) clearTimeout(timer) })
+    }
+    // The form displays effective values, not necessarily explicit overrides.
+    // Preserve original keys until the corresponding editable value changes.
+    function mergeChangedConfig(original, baseline, next) {
+      const result = { ...original }
+      for (const key of new Set([...Object.keys(baseline), ...Object.keys(next)])) {
+        if (JSON.stringify(baseline[key]) === JSON.stringify(next[key])) continue
+        if (next[key] === undefined) delete result[key]
+        else if (key === 'networkProxy') {
+          const patch = original.networkProxy ? { ...original.networkProxy } : { ...next.networkProxy }
+          for (const field of new Set([...Object.keys(baseline[key] || {}), ...Object.keys(next[key] || {})])) {
+            if (JSON.stringify(baseline[key]?.[field]) === JSON.stringify(next[key]?.[field])) continue
+            if (next[key]?.[field] === undefined) delete patch[field]
+            else patch[field] = next[key][field]
+          }
+          result[key] = patch
+        } else result[key] = next[key]
+      }
+      return result
     }
     function textInput(value, set, placeholder, options = {}) {
       return h('input', { className: 'fga-input', value, placeholder, onChange: e => set(e.target.value),
@@ -402,10 +427,11 @@ window.__ModuleLoader__.load({
         proxyUrl, proxyCleared, retry, interval, autoConnect, replyFormat,
         approvalCards, streamCards, approvalTimeout, streamInterval,
       ])
+      const [savedPayload, setSavedPayload] = useState(null)
       const dirty = !!state && savedSignature !== null && draftSignature !== savedSignature
       useEffect(() => {
-        if (state) setSavedSignature(draftSignature)
-      }, [state?.revision])
+        if (state) { setSavedSignature(draftSignature); setSavedPayload(formConfig()) }
+      }, [state])
       useEffect(() => {
         onDirtyChange?.(dirty)
         return () => onDirtyChange?.(false)
@@ -449,12 +475,12 @@ window.__ModuleLoader__.load({
       useEffect(() => { void reload() }, [reload])
       useEffect(() => {
         const timer = setInterval(() => {
-          request('/health').then(r => setHealth(r.health)).catch(() => setHealth(null))
+          if (document.visibilityState === 'visible') request('/health').then(r => setHealth(r.health)).catch(() => setHealth(null))
         }, 12000)
         return () => clearInterval(timer)
       }, [])
 
-      function asConfig() {
+      function formConfig() {
         const result = {}
         // Other settings tabs must preserve group access policy on save.
         const existing = state?.config || {}
@@ -497,6 +523,11 @@ window.__ModuleLoader__.load({
         if (approvalCards) result.approvalTimeoutMs = Number(approvalTimeout) * 1000
         if (streamCards) result.streamIntervalMs = Number(streamInterval)
         return result
+      }
+      function asConfig() {
+        const next = formConfig()
+        if (!savedPayload) return next
+        return mergeChangedConfig(state?.config || {}, savedPayload, next)
       }
       async function perform(task, success, mapError) {
         setBusy(true); setError(''); setNotice('')

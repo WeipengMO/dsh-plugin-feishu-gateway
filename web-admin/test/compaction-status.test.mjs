@@ -12,7 +12,8 @@ test('Gateway native compaction telemetry is validated and cannot expose summary
       version:1,ts:Date.now(),workspace:dir,isolatedAgent:true,status:'ok',
       tasks:[],sessions:[],transport:{},stats:{},
       compaction:{
-        available:true,completedInProcess:4,lastCompletedAt:Date.now()-2000,
+        available:true,autoEnabled:true,thresholdRatio:0.8,headroomTokens:8192,modelPolicyCount:2,
+        completedInProcess:4,lastCompletedAt:Date.now()-2000,
         lastShadowedItems:19,lastShadowedTokens:12733,
         automaticCompletedInProcess:2,manualCompletedInProcess:1,
         unclassifiedCompletedInProcess:1,failedInProcess:3,
@@ -24,6 +25,10 @@ test('Gateway native compaction telemetry is validated and cannot expose summary
     }))
     const result=await readOpsSnapshot(dir)
     assert.equal(result.compaction.available,true)
+    assert.equal(result.compaction.autoEnabled,true)
+    assert.equal(result.compaction.thresholdRatio,0.8)
+    assert.equal(result.compaction.headroomTokens,8192)
+    assert.equal(result.compaction.modelPolicyCount,2)
     assert.equal(result.compaction.completedInProcess,4)
     assert.equal(result.compaction.lastShadowedItems,19)
     assert.equal(result.compaction.automaticCompletedInProcess,2)

@@ -85,7 +85,7 @@ test('operations panels display real data and configuration actions', () => {
 })
 
 
-test('Session center exposes one archive view and safe in-page dialogs', () => {
+test('Session center separates archive, trash and context with safe in-page dialogs', () => {
   const native = readFileSync(path.join(root, 'src/native-session-panel.js'), 'utf8')
   const css = readFileSync(path.join(root, 'src/client.css'), 'utf8')
   const pages = readFileSync(path.join(root, 'src/ops-pages.js'), 'utf8')
@@ -96,12 +96,14 @@ test('Session center exposes one archive view and safe in-page dialogs', () => {
   }
   assert.ok(native.includes("['archive','已归档']"))
   assert.ok(!native.includes("['recycle','回收站']"))
-  assert.ok(!native.includes("['trash','回收站']"))
+  assert.ok(native.includes("['trash','回收站']"))
+  assert.ok(native.includes("['retention','自动整理']"))
+  assert.ok(native.includes("['context','上下文管理']"))
   assert.ok(native.includes('@michengai/dsh-archive-manager'))
   const server = readFileSync(path.join(root, 'src/server.mjs'), 'utf8')
   assert.ok(server.includes('createArchiveManagerDeleter('))
   assert.ok(!server.includes("ctx.get('sessionAdmin')"))
-  for (const label of ['批量归档', '批量恢复', '批量删除', '选择本页', '清空选择']) {
+  for (const label of ['批量归档', '批量恢复', '批量永久删除', '选择本页', '清空选择']) {
     assert.ok(native.includes(label), label)
   }
   assert.ok(native.includes('fgw-native-session-checkbox'))
@@ -478,7 +480,7 @@ test('agent preset view exposes the sanitized roster and saved selection without
   assert.equal(view.stale, true)
 })
 
-test('usage heatmap is a labelled calendar with a theme-aware ramp and one shared tooltip', () => {
+test('usage heatmap is a labelled calendar with a theme-aware ramp and one stable shared inspector', () => {
   const panel = readFileSync(path.join(root, 'src/usage-panel.js'), 'utf8')
   const css = readFileSync(path.join(root, 'src/client.css'), 'utf8')
   assert.match(panel, /function UsageHeatmap/)
@@ -488,7 +490,7 @@ test('usage heatmap is a labelled calendar with a theme-aware ramp and one share
   assert.match(panel, /className: 'fgw-heatmap-week'/)
   assert.match(panel, /role: 'grid'/)
   // One shared tooltip instead of hundreds of native title attributes.
-  assert.match(panel, /fgw-heat-tip/)
+  assert.match(panel, /fgw-usage-inspector-detail/)
   assert.match(panel, /aria-label': cellLabel\(day\)/)
   assert.match(panel, /fgw-heat-today/)
   assert.doesNotMatch(panel, /title: tooltip/)
@@ -496,7 +498,7 @@ test('usage heatmap is a labelled calendar with a theme-aware ramp and one share
   assert.match(css, /\.fgw-heat-1 \{ background:color-mix\(in srgb,var\(--primary/)
   assert.match(css, /\.fgw-heat-today \{/)
   assert.match(css, /\.fgw-heatmap-scroll \{[^}]*border-radius:11px/)
-  assert.match(css, /\.fgw-heat-tip \{[^}]*position:fixed/)
+  assert.doesNotMatch(css, /\.fgw-heat-tip \{[^}]*position:fixed/)
   assert.match(css, /\.fgw-heatmap-xl \{ --fgw-heat-cell:26px; \}/)
   assert.match(built, /fgw-heatmap-foot/)
 })
@@ -639,10 +641,19 @@ test('model and bot bars scale values and reveal details on hover, touch and foc
     tree.children[1].props[handler](event)
     assert.equal(tip.row.value, 25)
     const shown = bars({ metricText: '总 Token', rows })
-    assert.equal(shown.children.at(-1).props.role, 'tooltip')
-    assert.equal(shown.children.at(-1).children[1].children[1].children[0], '25')
+    assert.equal(shown.children.at(-1).props.role, 'status')
+    assert.equal(shown.children.at(-1).children[0].children[1].children[0], '25 总 Token')
   }
+  tree = bars({ metricText: '总 Token', rows })
   tree.children[1].props.onBlur()
+  assert.equal(tip, null)
+  tree = bars({ metricText: '总 Token', rows })
+  tree.children[1].props.onClick()
+  assert.equal(tip.pinned, true)
+  tree = bars({ metricText: '总 Token', rows })
+  tree.children[1].props.onMouseLeave()
+  assert.equal(tip.pinned, true)
+  tree.children[1].props.onKeyDown({ key: 'Escape' })
   assert.equal(tip, null)
   const botTree = bars({ metricText: '输入 Token', rows, kind: 'bot' })
   assert.equal(botTree.children[0].children[0].children[0].children[0], 'bot-a')
@@ -748,10 +759,13 @@ test('dashboard cards and settings stay centered as the DSH content column shrin
   assert.match(source, /fga-model-unsaved/)
 })
 
-test('UX regression: schedule retains form until Gateway accepts the command', () => {
+test('UX regression: schedule retains form until Gateway reports successful execution', () => {
   const schedule = readFileSync(path.join(root, 'src/schedule-panel.js'), 'utf8')
   assert.match(schedule, /return true\s*\} catch \(e\) \{\s*setError\(schedErrorText\(e\)\)\s*return false/)
-  assert.match(schedule, /void submit\(command\)\.then\(accepted => \{\s*if \(!accepted\) return/)
+  assert.match(schedule, /if \(pendingForm && hit\.state === 'completed'\) \{/)
+  assert.match(schedule, /void submit\(command\)/)
+  assert.match(schedule, /createIntent\.current\.ref/)
+  assert.match(schedule, /尚未确认执行结果，草稿已保留/)
   assert.match(schedule, /setFormOpen\(false\); setEditing\(null\); setForm\(schedDefaultForm\(\)\)/)
   assert.match(schedule, /fgw-sched-detail-actions/)
 })
@@ -941,4 +955,18 @@ test('same-level navigation shares a segmented style and usage layout has one ca
     'one desktop rule plus one container breakpoint; no stale intermediate overrides')
   assert.doesNotMatch(css, /fgw-usage-primary-fields > \.fgw-usage-field:nth-child\(3\)/)
   assert.match(css, /@container \(max-width:730px\)/)
+})
+
+test('unrelated settings preserve inherited model and original overrides', () => {
+  const start = source.indexOf('function mergeChangedConfig(')
+  const end = source.indexOf('function textInput(', start)
+  const merge = runInNewContext(source.slice(start, end) + '\nmergeChangedConfig')
+  const inherited = { agent: { provider: 'x', model: 'y', fallbacks: [] }, networkProxy: { enabled: false, fallbackDirect: true, noProxy: 'localhost' }, approvalCards: false }
+  const original = { sendRetries: 2, groupPolicy: 'disabled' }
+  const changed = merge(original, { ...inherited, sendRetries: 2 }, { ...inherited, sendRetries: 3 })
+  assert.deepEqual(JSON.parse(JSON.stringify(changed)), { sendRetries: 3, groupPolicy: 'disabled' })
+  const proxy = merge({ networkProxy: { enabled: true, fallbackDirect: true, urlEnv: 'CUSTOM_PROXY' } },
+    { networkProxy: { enabled: true, fallbackDirect: true } }, { networkProxy: { enabled: true, fallbackDirect: false } })
+  assert.equal(proxy.networkProxy.urlEnv, 'CUSTOM_PROXY')
+  assert.equal(proxy.networkProxy.fallbackDirect, false)
 })

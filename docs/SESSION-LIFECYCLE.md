@@ -44,3 +44,9 @@
 - 原有 `/sessions/trash/*` 兼容接口暂时保留，**不再展示额外回收站入口**，以便旧暂存记录恢复。
 
 开发单元与 HTTP 安全测试见 `web-admin/test/session-organizer.test.mjs`、`web-admin/test/server.test.mjs`。真实删除仍需在匹配的 DSH Web 和第三方删除服务上进行人工数据与索引一致性验收。
+
+## Issue #37 开发分支：独立回收站
+
+会话中心将历史、归档、回收站、自动整理、上下文管理及飞书关联独立展示。旧暂存条目移至回收站视图；批量 trash/restore-trash 复用一次性预览令牌，恢复至进入前的状态。推荐 web Profile 加载 archive-manager；已知父子关系禁止永久删除。保留现有归档删除 API 兼容旧调用方，UI 只在回收站提供永久删除。
+
+保留期限可以设为 7/30/90 天，过期只预览；由于尚无已验证的跨进程原生 writer 排他协议，自动永久删除仍禁用。现有 owner lock 仅保护 Gateway 自身状态目录，不等于原生存储锁。需要真实 DSH + archive-manager E2E 验证后再开放后台自动清理。压缩是上下文维护，不释放原始日志磁盘空间。

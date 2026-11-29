@@ -760,6 +760,23 @@ describe('DSH native Session compaction port', () => {
     await bridge.dispose()
   })
 
+  it('reads validated native auto policy without invoking compaction or exposing private settings', async () => {
+    const {ctx,bridge,fake}=setup()
+    ctx.services.set('compaction',{compactNow:async()=>null,
+      config:{auto:true,thresholdRatio:0.8,headroomTokens:8192,
+        modelPolicies:[{provider:'PRIVATE',model:'PRIVATE'}], secret:'PRIVATE'}})
+    expect(bridge.compactionStatus()).toMatchObject({available:true,autoEnabled:true,
+      thresholdRatio:0.8,headroomTokens:8192,modelPolicyCount:1})
+    expect(JSON.stringify(bridge.compactionStatus())).not.toContain('PRIVATE')
+    ctx.services.set('compaction',{compactNow:async()=>null,config:{auto:false,thresholdRatio:9,headroomTokens:-1}})
+    const disabled=bridge.compactionStatus()
+    expect(disabled.autoEnabled).toBe(false)
+    expect(disabled.thresholdRatio).toBeUndefined()
+    expect(disabled.headroomTokens).toBeUndefined()
+    expect(fake.followups).toHaveLength(0)
+    await bridge.dispose()
+  })
+
   it('observes only completed native compactions without copying summary text', async () => {
     const {ctx,bridge} = setup()
     ctx.services.set('compaction', { compactNow: async () => null })

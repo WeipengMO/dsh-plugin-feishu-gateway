@@ -126,6 +126,9 @@ export interface OpsSnapshot {
     readonly processed: number
     readonly errors: number
     readonly outboxPending: number
+    readonly outboxRetried?: number
+    readonly outboxOldestMs?: number
+    readonly outboxWarnAfterMs?: number
     readonly inboxPending: number
   }
 }

@@ -238,6 +238,7 @@ function BotManagementPanel({ state, health, onChanged, onDirtyChange }) {
       })),
     state?.pendingRestart && h('div', { className: 'fgw-caution' },
       '存在尚未应用的设置修改，重启飞书通道后才会生效。'),
+    state?.botsSource === 'fallback' && h('p', { className: 'fgw-caution' }, '运行机器人列表尚不可读取，当前仅显示兼容默认项。'),
     h(WbBlock, { title: '配置来源', aside: managed ? '当前由此页面管理' : '当前使用 DSH 原有配置' },
       h('p', { className: 'fgw-bot-help' },
         '默认沿用 DSH 原有机器人列表。只有需要在此添加或调整机器人时，才切换到页面管理。'),
@@ -323,6 +324,8 @@ function Workbench() {
     conversations: 'tasks', channels: 'bots', analytics: 'usage', operations: 'alerts',
   })
   const [operatorNotice, setOperatorNotice] = useState('')
+  const [operatorPending, setOperatorPending] = useState(null)
+  const operatorSubmitting = React.useRef(false)
   const [selected, setSelected] = useState('overview')
   const [profileUnsaved, setProfileUnsaved] = useState(false)
   const [skillsUnsaved, setSkillsUnsaved] = useState(false)
@@ -336,39 +339,47 @@ function Workbench() {
   const [updating, setUpdating] = useState(false)
   const [error, setError] = useState('')
   const [updatedAt, setUpdatedAt] = useState(null)
+  const refreshGeneration = React.useRef(0)
+  const pollBusy = React.useRef(false)
+  const loadBusy = React.useRef(false)
   const load = useCallback(async () => {
+    const generation = ++refreshGeneration.current
+    loadBusy.current = true
     setUpdating(true)
     try {
       const [data, operations, approvalRead] = await Promise.all([
         request('/state'), request('/ops').catch(() => null),
         request('/approvals').catch(() => null),
       ])
+      if (generation !== refreshGeneration.current) return
       setState(data)
       setOps(operations)
       setApprovals(approvalRead?.model ?? null)
       setLive(data.health?.health ?? null)
-      setUpdatedAt(new Date())
+      if (data.health?.health) setUpdatedAt(new Date())
       setError('')
     } catch (e) {
-      setLive(null)
-      setError(e.message || String(e))
-    } finally { setLoading(false); setUpdating(false) }
+      if (generation === refreshGeneration.current) { setLive(null); setError(e.message || String(e)) }
+    } finally { if (generation === refreshGeneration.current) { loadBusy.current = false; setLoading(false); setUpdating(false) } }
   }, [])
   useEffect(() => { void load() }, [load])
   useEffect(() => {
     // Monitoring reads the already-running Gateway's health; no model requests.
     const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return
+      if (document.visibilityState !== 'visible' || pollBusy.current || loadBusy.current) return
+      pollBusy.current = true
+      const generation = refreshGeneration.current
       Promise.all([
         request('/health').catch(() => null),
         request('/ops').catch(() => null),
         request('/approvals').catch(() => null),
       ]).then(([data, operations, approvalRead]) => {
+        if (generation !== refreshGeneration.current) return
         setLive(data?.health?.health ?? null)
         setOps(operations)
         setApprovals(approvalRead?.model ?? null)
-        setUpdatedAt(new Date())
-      })
+        if (data?.health?.health) setUpdatedAt(new Date())
+      }).finally(() => { pollBusy.current = false })
     }, 15000)
     return () => clearInterval(timer)
   }, [])
@@ -422,18 +433,29 @@ function Workbench() {
     if (sectionTab[selected] === id || !confirmLeave()) return
     setSectionTab(current => ({ ...current, [selected]: id }))
   }
+  useEffect(() => {
+    if (!operatorPending) return
+    const result = ops?.commands?.find(item => item.id === operatorPending.id)
+    if (!result) return
+    setOperatorNotice('后台操作结果：' + wbStateLabel(result.state) + (result.detail ? ' · ' + result.detail : ''))
+    setOperatorPending(null)
+  }, [ops, operatorPending])
   const onCommand = async (type, ref) => {
+    if (operatorSubmitting.current || operatorPending) return
     const warning = type === 'cancel-task'
       ? '确认取消这个正在运行的任务？已经执行的外部操作不会自动回滚。'
       : '确认检查并补发 Outbox 中尚未投递且允许重试的消息？不会重复执行 Agent。'
     if (!window.confirm(warning)) return
     setOperatorNotice('')
+    operatorSubmitting.current = true
     try {
       const payload = type === 'cancel-task' ? { type, ref } : { type }
-      await request('/ops/commands', 'POST', payload)
-      setOperatorNotice('操作已提交到 Gateway 队列，尚不代表已执行成功。请稍后在「运维与诊断 → 告警中心」查看结果。')
+      const response = await request('/ops/commands', 'POST', payload)
+      if (response.command?.id) setOperatorPending({ id: response.command.id })
+      setOperatorNotice('操作已入队，等待 Gateway 执行结果。')
       void load()
     } catch (e) { setOperatorNotice('操作提交失败：' + (e.message || String(e))) }
+    finally { operatorSubmitting.current = false }
   }
 
   let body
@@ -441,7 +463,7 @@ function Workbench() {
     body = h(React.Fragment, null,
       h('div', { className: 'fgw-metrics fgw-overview-metrics' },
         h(WbMetric, { title: '服务状态', value: wbStateLabel(health?.status || 'unknown'), caption: '飞书消息接入状态', tone: online ? 'good' : 'warn' }),
-        h(WbMetric, { title: '已处理消息', value: wbCount(health?.processed), caption: '进程内累计' }),
+        h(WbMetric, { title: '待审批', value: wbCount(health?.pendingApprovals), caption: '需要处理的审批', tone: health?.pendingApprovals ? 'warn' : '' }),
         h(WbMetric, { title: '正在处理', value: wbCount(health?.activeTurns), caption: '执行中的任务' }),
         h(WbMetric, { title: '待发消息', value: wbCount(health?.outbox?.pending), caption: '等待发送到飞书' }),
         h(WbMetric, { title: '已绑定会话', value: wbCount(health?.boundSessions), caption: '正在使用的飞书对话' }),
@@ -451,10 +473,13 @@ function Workbench() {
           h('div', { className: 'fgw-ops-alerts' },
             ops.summary.alerts.slice(0, 5).map((alert, i) =>
               h('div', { className: 'fgw-caution', key: alert.code + i }, alert.message,
-                alert.botId ? ' · ' + alert.botId : ''))) :
+                alert.botId ? ' · ' + alert.botId : '',
+                h('button', { type: 'button', className: 'fgw-refresh', onClick: () => {
+                  setSectionTab(current => ({ ...current, operations: 'diagnostics' })); selectSection('operations')
+                } }, '查看诊断')))) :
           h('p', { className: 'fgw-muted' }, '暂无当前规则告警。')),
       ops?.telemetryAvailable && h(WbBlock, { title: '实时任务', aside: '来自 Gateway 快照' },
-        h(OpsTable, { rows: ops.snapshot?.stale ? [] : ops.snapshot?.tasks,
+        (!ops.snapshot || ops.snapshot.stale || !health) ? h(WbEmpty, { headline: '实时任务状态未知', description: 'Gateway 或监控快照暂不可用，请稍后刷新。' }) : h(OpsTable, { rows: ops.snapshot.tasks,
           empty: '当前没有活跃任务',
           columns: [
             { key: 'ref', title: '任务', render: x => h('code', null, x.ref.slice(0, 10)) },
@@ -463,13 +488,13 @@ function Workbench() {
             { key: 'elapsedMs', title: '已用时', render: x => wbAge(x.elapsedMs) },
           ] })),
       h('div', { className: 'fgw-two-column' },
-        h(WbBlock, { title: '机器人连接', aside: bots.length + ' 个已配置' },
-          bots.map(bot => h('div', { className: 'fgw-bot-line', key: bot.id },
+        h(WbBlock, { title: '机器人连接', aside: Array.isArray(health?.bots) ? health.bots.length + ' 个运行配置' : '运行配置待确认' },
+          (Array.isArray(health?.bots) ? health.bots : bots).map(bot => h('div', { className: 'fgw-bot-line', key: bot.id },
             h('span', { className: 'fgw-avatar', 'aria-hidden': true }, '飞'),
             h('span', { className: 'fgw-bot-detail' }, h('strong', null, bot.id),
               h('span', { className: 'fgw-muted' }, bot.domain === 'lark' ? 'Lark 国际版' : '飞书中国版')),
             h(WbState, { value: health?.transports?.[bot.id] || (bot.enabled === false ? 'disabled' : 'unavailable') }))),
-          bots.length === 0 && h(WbEmpty, { headline: '暂无机器人', description: '请先在设置页配置 Gateway 凭据。' })),
+          (Array.isArray(health?.bots) ? health.bots : bots).length === 0 && h(WbEmpty, { headline: '暂无机器人', description: '请先在设置页配置 Gateway 凭据。' })),
         h(WbBlock, { title: '运行状态', aside: '当前服务实例' },
           h(WbRow, { label: 'systemd', value: h(WbState, { value: state?.service }) }),
           h(WbRow, { label: 'DSH Session Bridge', value: health?.sessionBridge?.available ? '可用' : '未就绪' }),
@@ -477,7 +502,7 @@ function Workbench() {
           h(WbRow, { label: '待审批', value: wbCount(health?.pendingApprovals) }),
           state?.pendingRestart && h('div', { className: 'fgw-caution' }, '配置已更新，尚待重启 Gateway 生效。'))),
       h('p', { className: 'fgw-overview-footnote' },
-        '投递明细和去重记录请在「会话与消息 → 消息投递」中查看。'))
+        '投递明细和去重记录请在「任务与消息 → 消息投递」中查看。'))
   } else if (selected === 'channels' && sectionTab.channels === 'bots') {
     body = h(BotManagementPanel, { state, health, onChanged: load, onDirtyChange: setBotUnsaved })
   } else if (selected === 'channels' && sectionTab.channels === 'groups') {
@@ -501,7 +526,7 @@ function Workbench() {
             value: Array.isArray(flags.allowlist) ? flags.allowlist.length + ' 位允许用户' : '继承原有配置' }),
           h(WbRow, { label: '审批卡片', value: flags.approvalCards ? '已启用' : '未启用' }),
           h(WbRow, { label: '等待审批', value: wbCount(health?.pendingApprovals) }),
-          h(WbRow, { label: '配置状态', value: state?.pendingRestart ? '重启后生效' : '已同步' }))),
+          h(WbRow, { label: '配置状态', value: !health || state?.configApplyStatus === 'unknown' ? '尚未确认' : state?.pendingRestart ? '重启后生效' : '未检测到启动后的文件修改' }))),
       ops?.telemetryAvailable && (ops.summary?.approvals?.length > 0) &&
         h('details', { className: 'fgw-security-details' },
           h('summary', null, '最近审批安全事件（' + ops.summary.approvals.length + '）'),
@@ -528,7 +553,7 @@ function Workbench() {
     })
   } else if (selected === 'conversations' || selected === 'analytics' || selected === 'operations') {
     body = h(OpsPage, { kind: sectionTab[selected], ops, approvals, onConfig, onCommand,
-      onApprovalsRefresh: load })
+      onApprovalsRefresh: load, operatorPending: !!operatorPending })
   } else {
     body = h(WbEmpty, { headline: '未知页面', description: '请选择左侧的管理功能。' })
   }
@@ -567,7 +592,7 @@ function Workbench() {
           h('h1', null, WORKBENCH_NAV.find(x => x[0] === selected)?.[1] || '飞书管理'),
           !tabs.length && h('p', { className: 'fgw-section-description' }, WORKBENCH_DESCRIPTIONS[selected])),
         h('div', { className: 'fgw-top-actions' },
-          selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('span', { className: 'fgw-muted' }, updatedAt ? '更新 ' + updatedAt.toLocaleTimeString() : '尚未更新'),
+          selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('span', { className: 'fgw-muted' }, updatedAt ? '健康状态上次成功更新 ' + updatedAt.toLocaleTimeString() : '尚未更新'),
           selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && selected !== 'automation' && selected !== 'sessions' && !hasLocalRefresh &&
             h('button', { className: 'fgw-refresh fgw-refresh-action', type: 'button', disabled: updating,
               onClick: refresh }, updating ? '刷新中…' : '刷新'))),
@@ -585,7 +610,13 @@ function Workbench() {
             'aria-selected': sectionTab[selected] === id, onClick: () => changeTab(id) }, label)))),
       loading && !state && h('div', { className: 'fgw-caution' }, '正在读取管理服务…'),
       error && h('div', { className: 'fgw-alert', role: 'alert' }, '管理服务暂不可用：', error),
-      operatorNotice && h('div', { className: 'fgw-caution', role: 'status' }, operatorNotice),
+      state?.pendingRestart && h('div', { className: 'fgw-caution', role: 'status' },
+        '检测到启动后配置修改，需重启通道后验证生效。', health?.activeTurns > 0 ? ' 当前有任务正在运行，请等待完成。' : ''),
+      state && !health && h('div', { className: 'fgw-caution', role: 'status' }, 'Gateway 实时状态不可用；无法确认当前任务及配置生效状态。'),
+      operatorNotice && h('div', { className: 'fgw-caution', role: 'status' }, operatorNotice,
+        operatorPending && h('button', { type: 'button', className: 'fgw-refresh', onClick: () => {
+          setOperatorPending(null); setOperatorNotice('已停止前端追踪；命令可能仍在执行，请先核对操作审计，不要重复提交。')
+        } }, '停止追踪')),
       state && body,
       !state && !loading && h(WbEmpty, { headline: '无法获取管理数据', description: '请检查 DSH Web 的飞书管理插件是否已加载，以及 feishu-channel 服务是否运行。' }),
       selected !== 'agent-profile' && selected !== 'skills' && selected !== 'external-tools' && h('footer', { className: 'fgw-footnote' }, 'DSH 原生插件扩展 · 仅使用现有认证 API · 15 秒可见页轻量刷新')))

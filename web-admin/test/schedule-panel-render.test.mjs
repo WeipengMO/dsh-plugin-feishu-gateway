@@ -40,6 +40,7 @@ function loadPanel() {
       useEffect: () => {},
       useCallback: (fn) => fn,
       useMemo: (fn) => fn(),
+      useRef: value => ({ current: value }),
       Fragment: 'FRAGMENT',
     }
   }

@@ -303,6 +303,19 @@ async function existingRegular(filename) {
     throw error
   }
 }
+async function regularMtime(filename) {
+  try {
+    const st = await fs.lstat(filename)
+    return st.isFile() && !st.isSymbolicLink() ? st.mtimeMs : 0
+  } catch (e) { if (e.code === 'ENOENT') return 0; throw e }
+}
+function runtimeBots(health) {
+  const rows = health?.health?.bots
+  if (!Array.isArray(rows)) return null
+  return rows.slice(0, 8).filter(bot => bot && typeof bot.id === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(bot.id) &&
+    ['feishu', 'lark'].includes(bot.domain) && typeof bot.enabled === 'boolean')
+    .map(({ id, domain, enabled }) => ({ id, domain, enabled }))
+}
 async function configFile(filename) {
   if (!(await existingRegular(filename))) return { config: {}, revision: sha('absent'), mtimeMs: 0 }
   const raw = await fs.readFile(filename, 'utf8')
@@ -895,9 +908,8 @@ export function createAdminHandler(options = {}) {
       const route = (req.url ?? '').split('?')[0]
       if (req.method === 'GET' && route === PREFIX + '/state') {
         const current = await configFile(managed)
-        const bots = current.config.bots ?? [{ id: 'default', domain: 'feishu', enabled: true }]
-        const [health, service, credentials, networkProxy, snapshot, livePresets] = await Promise.all([
-          loopback(healthPort, '/health'), unitState(unit), credentialStatus(envFile, bots),
+        const [health, service, networkProxy, snapshot, livePresets] = await Promise.all([
+          loopback(healthPort, '/health'), unitState(unit),
           networkProxyStatus(envFile, proxyFile, current.config),
           // The model directory belongs to the Gateway Host, not this Web
           // Profile: read only the Gateway's whitelisted telemetry snapshot.
@@ -907,11 +919,20 @@ export function createAdminHandler(options = {}) {
           // the channel snapshot only if the local service is unavailable.
           readLiveAgentPresets(getAgentPresets),
         ])
-        const startedAt = health?.health?.uptimeMs == null ? 0 : Date.now() - health.health.uptimeMs
+        const runningBots = runtimeBots(health)
+        const bots = current.config.bots ?? runningBots ?? [{ id: 'default', domain: 'feishu', enabled: true }]
+        const credentials = await credentialStatus(envFile, bots)
+        const uptime = health?.health?.uptimeMs
+        const startedAt = Number.isFinite(uptime) && uptime > 0 && health.health.status !== 'stopped'
+          ? Date.now() - uptime : 0
+        const configMtimes = await Promise.all([proxyFile, envFile, execOverlay].map(regularMtime))
+        const pendingRestart = Boolean(startedAt && Math.max(current.mtimeMs, ...configMtimes) > startedAt)
+        const configApplyStatus = !startedAt ? 'unknown' : pendingRestart ? 'restart-required' : 'no-newer-files'
         return json(res, 200, { ok: true, apiVersion: VERSION, config: current.config,
           revision: current.revision, source: current.mtimeMs ? 'managed' : 'profile',
-          pendingRestart: Boolean(current.mtimeMs && startedAt && current.mtimeMs > startedAt),
-          health, service, credentials, bots, networkProxy,
+          pendingRestart, configApplyStatus,
+          health, service, credentials, bots, runningBots, networkProxy,
+          botsSource: current.config.bots ? 'managed' : runningBots ? 'runtime' : 'fallback',
           // Explicit selections for the admin form; null means "unknown", never
           // a fabricated default route.
           modelCatalog: snapshot?.modelCatalog ?? null,
@@ -1421,7 +1442,8 @@ export function createAdminHandler(options = {}) {
         })
       }
       if (req.method === 'GET' && route === PREFIX + '/schedule/results') {
-        return json(res, 200, { ok: true, commands: await readScheduleResults(stateDir) })
+        const id = new URL(req.url, 'http://localhost').searchParams.get('id') ?? undefined
+        return json(res, 200, { ok: true, commands: await readScheduleResults(stateDir, id) })
       }
       if (req.method === 'PUT' && route === PREFIX + '/config') {
         return await serializeMutation(async () => {
@@ -1492,13 +1514,18 @@ export function createAdminHandler(options = {}) {
         return await serializeMutation(async () => {
           const body = await readBody(req)
           const current = await configFile(managed)
-          await setCredential(envFile, body, (current.config.bots ?? [{ id: 'default' }]).map(bot => bot.id))
+          const runningBots = current.config.bots ? null : runtimeBots(await loopback(healthPort, '/health'))
+          await setCredential(envFile, body, (current.config.bots ?? runningBots ?? [{ id: 'default' }]).map(bot => bot.id))
           return json(res, 200, { ok: true, restartRequired: true })
         })
       }
       if (req.method === 'POST' && route === PREFIX + '/restart') {
         return await serializeMutation(async () => {
-          await readBody(req)
+          const body = await readBody(req)
+          exactKeys(body, [])
+          const health = await loopback(healthPort, '/health')
+          if (health?.health?.activeTurns > 0 || health?.health?.pendingApprovals > 0)
+            throw httpError(409, 'active tasks or approvals; wait for completion before restart')
           try { await execFile('systemctl', ['--user', 'restart', unit], { timeout: 12000 }) }
           catch { throw httpError(503, 'systemd user service unavailable; configure ' + unit + ' and retry') }
           return json(res, 200, { ok: true, requested: true })

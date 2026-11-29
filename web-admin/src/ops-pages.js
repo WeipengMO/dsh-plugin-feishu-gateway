@@ -7,10 +7,10 @@ function opsDate(ts) {
   return Number.isFinite(ts) ? new Date(ts).toLocaleString() : '—'
 }
 function OpsNote({ children }) { return h('p', { className: 'fgw-muted fgw-ops-note' }, children) }
-function OpsAction({ label, onClick, secondary = false }) {
+function OpsAction({ label, onClick, secondary = false, disabled = false }) {
   return h('button', { type: 'button', className: 'fgw-refresh' + (label.startsWith('刷新') ? ' fgw-refresh-action' : '') +
       (secondary ? '' : ' fgw-ops-cta'),
-    onClick }, label)
+    onClick, disabled }, label)
 }
 function OpsUnavailable({ title }) {
   return h(WbEmpty, { headline: title || '管理数据尚不可用',
@@ -80,7 +80,7 @@ function ApprovalCountdown({ expiresAt }) {
   return h('span', { className: 'fgw-muted' }, approvalCountdownText(remaining))
 }
 
-function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh }) {
+function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh, operatorPending = false }) {
   if (kind === 'sessions') return h(FeishuSessionCenter, {
     compaction: ops?.snapshot?.compaction, compactionStale: ops?.snapshot?.stale === true,
   })
@@ -94,15 +94,16 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
   const snapshot = ops.snapshot
   const summary = ops.summary ?? {}
   const events = ops.events ?? []
-  const active = snapshot?.stale ? [] : snapshot?.tasks ?? []
+  const liveKnown = !!snapshot && !snapshot.stale
+  const active = liveKnown ? snapshot.tasks ?? [] : []
   const sessions = snapshot?.sessions ?? []
   if (kind === 'tasks') return h(React.Fragment, null,
     h('div', { className: 'fgw-metrics fgw-metrics-three' },
-      h(WbMetric, { title: '当前任务', value: wbCount(active.length), caption: '来自 Gateway 运行时快照' }),
+      h(WbMetric, { title: '当前任务', value: liveKnown ? wbCount(active.length) : '—', caption: liveKnown ? '来自 Gateway 运行时快照' : '快照缺失或过期' }),
       h(WbMetric, { title: '执行完成', value: wbCount(events.filter(x => x.kind === 'task' && x.state === 'done').length), caption: '有限期审计窗口' }),
       h(WbMetric, { title: '任务异常', value: wbCount(events.filter(x => x.kind === 'task' && x.state === 'failed').length), caption: '有限期审计窗口' })),
     h(WbBlock, { title: '执行中任务', aside: '每 15 秒同步' },
-      h(OpsTable, { rows: active, empty: '当前没有活跃任务',
+      !liveKnown ? h(WbEmpty, { headline: '实时任务状态未知', description: '监控快照缺失或已过期，请检查连接。' }) : h(OpsTable, { rows: active, empty: '当前没有活跃任务',
         columns: [
           { key: 'ref', title: '任务编号', render: x => h('code', { title: x.ref }, x.ref.slice(0, 10)) },
           { key: 'botId', title: '机器人' },
@@ -111,7 +112,7 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
           { key: 'elapsedMs', title: '已用时', render: x => wbAge(x.elapsedMs) },
           { key: 'action', title: '操作',
             render: x => x.phase === 'running' ? h(OpsAction, { label: '请求取消',
-              onClick: () => onCommand('cancel-task', x.ref) }) : '正在收尾' },
+              disabled: operatorPending, onClick: () => onCommand('cancel-task', x.ref) }) : '正在收尾' },
         ] })),
     h(WbBlock, { title: '最近任务事件', aside: '仅记录状态，不保存聊天内容' },
       h(OpsTimeline, { events: events.filter(x => x.kind === 'task').slice(0, 30) })),
@@ -119,8 +120,8 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
   if (kind === 'messages') return h(React.Fragment, null,
     h('div', { className: 'fgw-metrics fgw-metrics-three' },
       h(WbMetric, { title: '近期消息', value: wbCount(summary.messages?.length), caption: '脱敏事件汇总' }),
-      h(WbMetric, { title: '入站等待', value: wbCount(snapshot?.stats?.inboxPending) }),
-      h(WbMetric, { title: '出站等待', value: wbCount(snapshot?.stats?.outboxPending) })),
+      h(WbMetric, { title: '入站等待', value: wbCount(liveKnown ? snapshot?.stats?.inboxPending : undefined) }),
+      h(WbMetric, { title: '出站等待', value: wbCount(liveKnown ? snapshot?.stats?.outboxPending : undefined) })),
     h(WbBlock, { title: '消息生命周期', aside: '最多最近 100 条；不展示私聊正文' },
       h(OpsTable, { rows: summary.messages, empty: '没有可用的生命周期事件',
         columns: [
@@ -130,10 +131,12 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
           { key: 'delivery', title: '投递状态', render: x => h(WbState, { value: x.delivery || 'unknown' }) },
           { key: 'lastAt', title: '最后更新', render: x => opsDate(x.lastAt) },
           { key: 'elapsedMs', title: '任务耗时', render: x => x.elapsedMs === undefined ? '—' : wbAge(x.elapsedMs) },
+          { key: 'trace', title: '执行链路', render: x => h('details', { className: 'fgw-ops-trace' },
+            h('summary', null, '查看事件'), h(OpsTimeline, { events: events.filter(e => e.ref === x.ref).sort((a,b) => a.ts - b.ts) })) },
         ] })),
     h(OpsNote, null, '状态“结果待确认（uncertain）”表示执行情况尚未确定。为避免重复修改外部系统，不会自动重新执行 Agent。'),
-    snapshot?.stats?.outboxPending > 0 && h(OpsAction, {
-      label: '重试发送待发消息', onClick: () => onCommand('retry-outbox'),
+    liveKnown && snapshot?.stats?.outboxPending > 0 && h(OpsAction, {
+      label: '重试发送待发消息', disabled: operatorPending, onClick: () => onCommand('retry-outbox'),
     }),
     h(OpsNote, null, '仅重新检查仍允许重试的消息，不会重新执行 Agent，也不会发送已永久失败的消息。'))
   // Token 用量趋势和历史贡献热图从独立的历史数据源加载。
@@ -149,6 +152,8 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
       h(OpsTable, { rows: ops.commands, columns: [
         { key: 'type', title: '操作' },
         { key: 'state', title: '执行结果', render: x => h(WbState, { value: x.state }) },
+        { key: 'ref', title: '关联引用', render: x => x.ref || x.id?.slice(0, 10) || '—' },
+        { key: 'detail', title: '结果说明', render: x => x.detail || '—' },
         { key: 'ts', title: '结束时间', render: x => opsDate(x.ts) },
       ] })),
     h(OpsAction, { label: '调整连接和重试配置', onClick: () => onConfig('settings') }))

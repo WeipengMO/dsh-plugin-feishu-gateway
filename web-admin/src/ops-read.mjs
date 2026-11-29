@@ -191,6 +191,10 @@ export async function readOpsSnapshot(dir, now = Date.now()) {
       typeof doc.compaction.available === 'boolean' ? {
       compaction: {
         available: doc.compaction.available,
+        ...(doc.compaction.available && typeof doc.compaction.autoEnabled === 'boolean' ? { autoEnabled: doc.compaction.autoEnabled } : {}),
+        ...(doc.compaction.available && typeof doc.compaction.thresholdRatio === 'number' && Number.isFinite(doc.compaction.thresholdRatio) && doc.compaction.thresholdRatio > 0 && doc.compaction.thresholdRatio <= 1 ? { thresholdRatio: doc.compaction.thresholdRatio } : {}),
+        ...(doc.compaction.available && Number.isSafeInteger(doc.compaction.headroomTokens) && doc.compaction.headroomTokens >= 0 ? { headroomTokens: doc.compaction.headroomTokens } : {}),
+        ...(doc.compaction.available && Number.isSafeInteger(doc.compaction.modelPolicyCount) && doc.compaction.modelPolicyCount >= 0 ? { modelPolicyCount: doc.compaction.modelPolicyCount } : {}),
         completedInProcess: safeNum(doc.compaction.completedInProcess) ?? 0,
         automaticCompletedInProcess: safeNum(doc.compaction.automaticCompletedInProcess) ?? 0,
         manualCompletedInProcess: safeNum(doc.compaction.manualCompletedInProcess) ?? 0,
@@ -219,6 +223,9 @@ export async function readOpsSnapshot(dir, now = Date.now()) {
       activeTurns: get('activeTurns'), boundSessions: get('boundSessions'),
       pendingApprovals: get('pendingApprovals'), processed: get('processed'),
       errors: get('errors'), outboxPending: get('outboxPending'), inboxPending: get('inboxPending'),
+      ...(safeNum(doc.stats?.outboxRetried) !== undefined ? { outboxRetried: safeNum(doc.stats.outboxRetried) } : {}),
+      ...(safeNum(doc.stats?.outboxOldestMs) !== undefined ? { outboxOldestMs: safeNum(doc.stats.outboxOldestMs) } : {}),
+      ...(safeNum(doc.stats?.outboxWarnAfterMs) !== undefined ? { outboxWarnAfterMs: safeNum(doc.stats.outboxWarnAfterMs) } : {}),
     },
   }
 }
@@ -256,7 +263,9 @@ export function summarizeOps(events, snapshot) {
   const alerts = []
   if (snapshot?.stale) alerts.push({ type: 'warning', code: 'stale-snapshot', message: '监控数据已过期，请检查 Gateway 服务' })
   if (snapshot && snapshot.status !== 'ok') alerts.push({ type: 'warning', code: 'degraded', message: 'Gateway 健康状态异常' })
-  if (snapshot?.stats?.outboxPending > 0) alerts.push({ type: 'warning', code: 'outbox', message: '存在待投递消息，检查网络和 Outbox' })
+  if (!snapshot?.stale && snapshot?.stats?.outboxPending > 0 &&
+      (snapshot.stats.outboxRetried > 0 || snapshot.stats.outboxOldestMs >= Math.max(60000, snapshot.stats.outboxWarnAfterMs || 60000)))
+    alerts.push({ type: 'warning', code: 'outbox', message: '消息存在重试或较长积压，请检查网络与投递状态' })
   for (const [botId, value] of Object.entries(snapshot?.transport ?? {})) {
     if (value.state !== 'connected')
       alerts.push({ type: 'warning', code: 'transport', botId, message: '机器人连接未就绪' })
@@ -279,12 +288,16 @@ export async function readOpsResults(dir) {
     if (!stat) return []
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('unsafe command results directory')
   }
-  const names = (await fs.readdir(resultsDir)).filter(name =>
-    /^[a-f0-9-]{36}\.json$/.test(name)).sort().slice(-100)
+  const candidates = (await fs.readdir(resultsDir)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name))
+  const entries = await Promise.all(candidates.map(async name => {
+    const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
+    return st?.isFile() && !st.isSymbolicLink() ? { name, mtime: st.mtimeMs } : null
+  }))
+  const names = entries.filter(Boolean).sort((a,b) => b.mtime - a.mtime).slice(0, 500).map(x => x.name)
   const results = []
   for (const name of names) {
-    const st = await fs.lstat(path.join(resultsDir, name))
-    if (!st.isFile() || st.isSymbolicLink() || st.size > 1024) continue
+    const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
+    if (!st || !st.isFile() || st.isSymbolicLink() || st.size > 1024) continue
     let data
     try { data = JSON.parse(await fs.readFile(path.join(resultsDir, name), 'utf8')) }
     catch { continue }
@@ -300,5 +313,5 @@ export async function readOpsResults(dir) {
         ? { detail: data.detail } : {}),
     })
   }
-  return results.sort((a,b) => (b.ts ?? 0) - (a.ts ?? 0))
+  return results.sort((a,b) => (b.ts ?? 0) - (a.ts ?? 0)).slice(0, 100)
 }

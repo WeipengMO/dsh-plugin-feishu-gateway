@@ -35,13 +35,10 @@ function UsageHeatmap({ daily, metricText, today, summary }) {
     ' · 缺失 usage ' + wbCount(day.unknownTurns)
   const showTip = (event, day, lock = false) => {
     if (pinned && !lock) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    const half = 104
-    const below = rect.top < 140
-    setTip({ day, below,
-      x: Math.min(Math.max(rect.left + rect.width / 2, half),
-        Math.max(half, window.innerWidth - half)),
-      y: below ? rect.bottom + 8 : rect.top - 8 })
+    if (lock && pinned && tip?.day.date === day.date) {
+      setPinned(false); setTip(null); return
+    }
+    setTip({ day })
     if (lock) setPinned(true)
   }
   const hideTip = () => { if (!pinned) setTip(null) }
@@ -49,13 +46,14 @@ function UsageHeatmap({ daily, metricText, today, summary }) {
     key: day.date,
     className: 'fgw-heat-day fgw-heat-' + level(day) +
       (day.coverage === 'partial' ? ' fgw-heat-partial' : '') +
-      (day.date === today ? ' fgw-heat-today' : ''),
+      (day.date === today ? ' fgw-heat-today' : '') + (tip?.day.date === day.date ? ' is-inspected' : ''),
     role: 'gridcell', tabIndex: 0, 'aria-label': cellLabel(day),
     onMouseEnter: event => showTip(event, day), onMouseLeave: hideTip,
     onFocus: event => showTip(event, day), onBlur: hideTip,
     onClick: event => showTip(event, day, true),
     onKeyDown: event => {
       if (event.key === 'Escape') { setPinned(false); setTip(null) }
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); showTip(event, day, true) }
     },
   }) : h('span', { key, className: 'fgw-heat-day fgw-heat-empty', 'aria-hidden': true })
   const padStart = (new Date(daily[0].date + 'T00:00:00Z').getUTCDay() + 6) % 7
@@ -104,30 +102,25 @@ function UsageHeatmap({ daily, metricText, today, summary }) {
             h('div', { key: 'week' + index, className: 'fgw-heatmap-week', role: 'row' }, ...week)))))),
     h('div', { className: 'fgw-heatmap-foot' },
       h('span', { className: 'fgw-heatmap-hint' }, '悬停或点按日期查看每日明细'),
-      pinned && h('button', { type: 'button', className: 'fgw-refresh fgw-heatmap-dismiss',
-        onClick: () => { setPinned(false); setTip(null) } }, '关闭日期详情'),
       h('div', { className: 'fgw-heatmap-legend' },
         h('span', null, '少'), ...[0, 1, 2, 3, 4].map(legendCell), h('span', null, '多'),
         h('span', { className: 'fgw-heatmap-legend-sep' }),
         h('span', { className: 'fgw-heat-day fgw-heat-unknown' }), h('span', null, '无历史覆盖'),
         h('span', { className: 'fgw-heat-day fgw-heat-1 fgw-heat-partial' }), h('span', null, '部分覆盖'))),
-    tip && h('div', { className: 'fgw-heat-tip', role: 'tooltip',
-      style: { left: tip.x + 'px', top: tip.y + 'px',
-        transform: tip.below ? 'translate(-50%,0)' : 'translate(-50%,-100%)' } },
-      h('div', { className: 'fgw-heat-tip-date' },
-        tip.day.date + ' ' + usageWeekdayName(tip.day.date)),
-      h('div', { className: 'fgw-heat-tip-row' }, h('span', null, metricText),
-        h('strong', null, tip.day.value === null ? '无历史覆盖' : wbCount(tip.day.value))),
-      h('div', { className: 'fgw-heat-tip-row' }, h('span', null, '输入 / 输出'),
-        h('strong', null, wbValue(tip.day.inputTokens) + ' / ' + wbValue(tip.day.outputTokens))),
-      h('div', { className: 'fgw-heat-tip-row' }, h('span', null, '有用量任务'),
-        h('strong', null, wbCount(tip.day.calls))),
-      tip.day.unknownTurns > 0 && h('div', { className: 'fgw-heat-tip-row' },
-        h('span', null, '缺失 usage'), h('strong', null, wbCount(tip.day.unknownTurns))),
-      tip.day.coverage === 'unavailable' && h('div', { className: 'fgw-heat-tip-note' },
-        '该日期早于历史采集起点'),
-      tip.day.coverage === 'partial' && h('div', { className: 'fgw-heat-tip-note' },
-        '部分任务未上报 usage')))
+    h('div', { className: 'fgw-usage-chart-inspector fgw-usage-inspector-detail', role: 'status', 'aria-live': pinned ? 'polite' : 'off' },
+      tip && daily.find(day => day.date === tip.day.date) ? (() => {
+        const day = daily.find(day => day.date === tip.day.date)
+        return h(React.Fragment, null,
+          h('div', { className: 'fgw-usage-inspector-head' },
+            h('strong', null, day.date + ' · ' + usageWeekdayName(day.date)),
+            h('span', { className: 'fgw-usage-inspector-value' }, day.value === null ? '无历史覆盖' : wbCount(day.value) + ' ' + metricText),
+            pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin', onClick: () => { setPinned(false); setTip(null) } }, '清除选择')),
+          h('div', { className: 'fgw-usage-inspector-meta' },
+            h('span', null, '输入 / 输出 ' + wbValue(day.inputTokens) + ' / ' + wbValue(day.outputTokens)),
+            h('span', null, '有用量任务 ' + wbCount(day.calls)),
+            day.unknownTurns > 0 && h('span', null, '缺失 usage ' + wbCount(day.unknownTurns)),
+            day.coverage === 'partial' && h('span', null, '部分覆盖')))
+      })() : h('span', { className: 'fgw-muted' }, '悬停查看 · 点按固定 · Esc 清除')))
 }
 
 /** Shared model/bot bars; details appear only on hover, focus or touch. */
@@ -139,13 +132,12 @@ function UsageModelBars({ rows, metricText, kind = 'model' }) {
     '所选条件下没有' + (isBot ? '机器人' : '模型') + '用量记录')
   const peak = Math.max(1, ...data.map(row => Number.isFinite(row.value) && row.value >= 0 ? row.value : 0))
   const showTip = (event, row, label) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    const half = 104
-    const below = rect.top < 140
-    setTip({ row, label, below,
-      x: Math.min(Math.max(rect.left + rect.width / 2, half), Math.max(half, window.innerWidth - half)),
-      y: below ? rect.bottom + 8 : rect.top - 8 })
+    if (tip?.pinned) return
+    setTip({ row, label, pinned: false })
   }
+  const clearTip = () => { if (!tip?.pinned) setTip(null) }
+  const toggleTip = (row, label) => setTip(tip?.pinned && tip.label === label ? null : { row, label, pinned: true })
+  const inspected = tip && data.find(row => (isBot ? row.botId : row.model) === (isBot ? tip.row.botId : tip.row.model))
   return h('div', { className: 'fgw-usage-model-bars', role: 'list',
     'aria-label': '按' + (isBot ? '机器人' : '模型') + '统计' + metricText },
     ...data.map(row => {
@@ -153,12 +145,17 @@ function UsageModelBars({ rows, metricText, kind = 'model' }) {
       const partial = Number.isSafeInteger(row.unknownTurns) && row.unknownTurns > 0
       const name = String((isBot ? row.botId : row.model) || 'unknown')
       const label = name === 'unknown' ? (isBot ? '未知机器人' : '未知模型') : name
-      return h('div', { className: 'fgw-usage-model-row', key: name, role: 'listitem',
+      return h('div', { className: 'fgw-usage-model-row' + (tip?.label === label ? ' is-inspected' : ''), key: name, role: 'listitem',
         tabIndex: 0, 'aria-label': label + '：' + wbCount(value) + ' ' + metricText +
           (partial ? '，部分用量未上报或缺少分类明细' : ''),
-        onMouseEnter: event => showTip(event, row, label), onMouseLeave: () => setTip(null),
-        onFocus: event => showTip(event, row, label), onBlur: () => setTip(null),
-        onTouchStart: event => showTip(event, row, label) },
+        onMouseEnter: event => showTip(event, row, label), onMouseLeave: clearTip,
+        onFocus: event => showTip(event, row, label), onBlur: clearTip,
+        onTouchStart: event => showTip(event, row, label),
+        onClick: () => toggleTip(row, label),
+        onKeyDown: event => {
+          if (event.key === 'Escape') setTip(null)
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleTip(row, label) }
+        } },
         h('div', { className: 'fgw-usage-model-label' },
           h('span', null, label),
           h('strong', { className: 'fgw-usage-model-value' }, wbCount(value))),
@@ -166,16 +163,15 @@ function UsageModelBars({ rows, metricText, kind = 'model' }) {
           h('div', { className: 'fgw-usage-model-bar', style: { width: (value / peak * 100) + '%' } })),
         partial && h('span', { className: 'fgw-usage-model-partial' }, '部分用量未上报或缺少分类明细'))
     }),
-    tip && h('div', { className: 'fgw-heat-tip fgw-usage-bar-tip', role: 'tooltip',
-      style: { left: tip.x + 'px', top: tip.y + 'px',
-        transform: tip.below ? 'translate(-50%,0)' : 'translate(-50%,-100%)' } },
-      h('div', { className: 'fgw-heat-tip-date' }, tip.label),
-      h('div', { className: 'fgw-heat-tip-row' }, h('span', null, metricText),
-        h('strong', null, wbCount(tip.row.value))),
-      h('div', { className: 'fgw-heat-tip-row' }, h('span', null, '有用量任务'),
-        h('strong', null, wbCount(tip.row.calls))),
-      tip.row.unknownTurns > 0 && h('div', { className: 'fgw-heat-tip-row' },
-        h('span', null, '缺失或不完整用量'), h('strong', null, wbCount(tip.row.unknownTurns)))))
+    h('div', { className: 'fgw-usage-chart-inspector fgw-usage-inspector-detail', role: 'status', 'aria-live': tip?.pinned ? 'polite' : 'off' },
+      inspected ? h('div', { className: 'fgw-usage-inspector-head' },
+        h('strong', null, tip.label),
+        h('span', { className: 'fgw-usage-inspector-value' }, wbCount(inspected.value) + ' ' + metricText),
+        tip.pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin', onClick: () => setTip(null) }, '清除选择'))
+        : h('span', { className: 'fgw-muted' }, '悬停查看 · 点按固定 · Esc 清除'),
+      inspected && h('div', { className: 'fgw-usage-inspector-meta' },
+        h('span', null, '有用量任务 ' + wbCount(inspected.calls)),
+        inspected.unknownTurns > 0 && h('span', null, '缺失或不完整用量 ' + wbCount(inspected.unknownTurns)))))
 }
 
 function UsageField({ title, children }) {
@@ -282,7 +278,11 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
   const plotWidth = viewWidth - left - right
   const series = rows.map(row => row[kind])
   const known = series.filter(x => x !== null && Number.isFinite(x))
-  const max = Math.max(1, ...known) * 1.12
+  const peak = Math.max(1, ...known)
+  const roughStep = peak / 4
+  const stepMagnitude = 10 ** Math.floor(Math.log10(Math.max(1, roughStep)))
+  const tickStep = Math.max(1, ([1, 2, 5, 10].find(n => n * stepMagnitude >= roughStep) || 10) * stepMagnitude)
+  const max = tickStep * 4
   const y = n => bottom - n / max * (bottom - top)
   const x = index => left + (rows.length <= 1
     ? plotWidth / 2 : plotWidth * index / (rows.length - 1))
@@ -299,10 +299,6 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
   if (run.length) segments.push(run)
   const ticks = [...new Set([0, 1, 2, 3, 4]
     .map(i => Math.round(i * (rows.length - 1) / 4)))]
-  const titleFor = (row, amount) => row.start +
-    (row.end !== row.start ? ' 至 ' + row.end : '') + ' · ' +
-    (amount === null ? '无历史覆盖' : wbCount(amount) + ' ' + unit) +
-    (row.partial ? ' · 部分覆盖' : '')
   const hasData = known.length > 0
   const currentIndex = Number.isInteger(focusedIndex) && focusedIndex >= 0 &&
     focusedIndex < rows.length ? focusedIndex : null
@@ -353,13 +349,8 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
         onPointerMove: movePoint,
         onPointerLeave: () => { if (!pinned) setFocusedIndex(null) },
         onClick: togglePoint, onKeyDown: onChartKeys },
-        h('defs', null,
-          h('linearGradient', { id: 'fgw-usage-requests-gradient', x1: '0',
-            x2: '0', y1: '0', y2: '1' },
-            h('stop', { offset: '0%', stopColor: '#489cf5', stopOpacity: .55 }),
-            h('stop', { offset: '100%', stopColor: '#489cf5', stopOpacity: .04 }))),
-        ...[0, 1, 2, 3].map(n => {
-          const value = max * n / 3
+        ...[0, 1, 2, 3, 4].map(n => {
+          const value = tickStep * n
           const yy = y(value)
           return h('g', { key: 'axis-' + n },
             h('line', { x1: left, y1: yy, x2: viewWidth - right, y2: yy,
@@ -375,7 +366,7 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
             const fill = trace + ' L' + points[points.length - 1][0].toFixed(2) +
               ' ' + bottom + ' L' + points[0][0].toFixed(2) + ' ' + bottom + ' Z'
             return h('g', { key: 'trace-' + index },
-              h('path', { d: fill, fill: 'url(#fgw-usage-requests-gradient)' }),
+              h('path', { d: fill, className: 'fgw-usage-area-fill' }),
               h('path', { d: trace, className: 'fgw-usage-area-line' }))
           })
           : rows.map((row, index) => {
@@ -384,16 +375,14 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
             return h('rect', { key: row.key,
               x: x(index) - barWidth / 2,
               y: amount === null ? bottom - 4 : bottom - height,
-              width: barWidth, height: amount === null ? 4 : Math.max(1, height),
+              width: barWidth, height: amount === null ? 4 : height,
               rx: 2, className: amount === null
-                ? 'fgw-usage-token-missing' : 'fgw-usage-token-bar' },
-              h('title', null, titleFor(row, amount)))
+                ? 'fgw-usage-token-missing' : 'fgw-usage-token-bar' })
           }),
         kind === 'calls' && rows.map((row, index) => row.calls !== null &&
           h('circle', { key: row.key, cx: x(index), cy: y(row.calls),
             r: rows.length <= 40 ? 3 : 2,
-            className: 'fgw-usage-area-dot' },
-            h('title', null, titleFor(row, row.calls)))),
+            className: 'fgw-usage-area-dot' })),
         currentIndex !== null && h('line', { x1: x(currentIndex), x2: x(currentIndex),
           y1: top, y2: bottom, className: 'fgw-usage-hover-guide',
           'aria-hidden': true, pointerEvents: 'none' }),
@@ -402,20 +391,20 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
             className: 'fgw-usage-hover-point', 'aria-hidden': true,
             pointerEvents: 'none' }),
         ...ticks.map(index => h('text', { key: 'tick-' + index,
-          x: x(index), y: bottom + 22, textAnchor: 'middle',
+          x: x(index), y: bottom + 22, textAnchor: index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle',
           className: 'fgw-usage-axis fgw-usage-x-axis' },
           rows[index]?.label || ''))))
       : h('div', { className: 'fgw-usage-chart-empty' }, '当前时间段尚无可绘制的历史数据'),
-    h('div', { className: 'fgw-usage-chart-inspector', role: 'status', 'aria-live': 'polite' },
+    h('div', { className: 'fgw-usage-chart-inspector fgw-usage-inspector-detail', role: 'status', 'aria-live': pinned ? 'polite' : 'off' },
       currentRow ? h(React.Fragment, null,
-        h('strong', null, currentRow.start +
-          (currentRow.end !== currentRow.start ? ' — ' + currentRow.end : '')),
-        h('span', null, currentValue === null ? '无历史记录' :
-          wbCount(currentValue) + ' ' + unit),
-        currentRow.partial && h('small', null, '部分数据未上报'),
-        pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin',
-          onClick: () => { setPinned(false); setFocusedIndex(null) } }, '清除选择'))
-        : h('span', { className: 'fgw-muted' }, '将鼠标移到图上查看数值，点按可固定，方向键可逐项查看')),
+        h('div', { className: 'fgw-usage-inspector-head' },
+          h('strong', null, currentRow.start + (currentRow.end !== currentRow.start ? ' — ' + currentRow.end : '')),
+          h('span', { className: 'fgw-usage-inspector-value' }, currentValue === null ? '无历史记录' : wbCount(currentValue) + ' ' + unit),
+          pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin',
+            onClick: () => { setPinned(false); setFocusedIndex(null) } }, '清除选择')),
+        h('div', { className: 'fgw-usage-inspector-meta' },
+          currentRow.partial ? '部分数据未上报' : currentValue === null ? '历史未覆盖' : '已采集数据'))
+        : h('span', { className: 'fgw-muted' }, '悬停查看 · 点按固定 · 方向键切换 · Esc 清除')),
     h('div', { className: 'fgw-usage-chart-foot' },
       h('span', null, '按' + ({ day: '日', week: '周', month: '月' }[granularity] || '日') +
         '展示 · 不补零'),
@@ -576,14 +565,14 @@ function UsagePanel() {
           h(WbMetric, { title: '日均 Token', value: totals.averagePerDay === null ? '—' :
             wbCount(Math.round(totals.averagePerDay)), caption: '基于已覆盖日期' })),
         h('div', { className: 'fgw-usage-chart-grid' },
-          h(UsageTrendChart, { title: '有用量记录的任务',
+          h(UsageTrendChart, { key: 'calls:' + url, title: '有用量记录的任务',
             value: totals.calls, kind: 'calls', unit: '次',
             description: '包含用量记录的任务数 · 不等于模型请求次数',
             rows: chartData.rows, granularity: chartData.granularity }),
-          h(UsageTrendChart, { title: metricText + ' 趋势',
+          h(UsageTrendChart, { key: 'tokens:' + url, title: metricText + ' 趋势',
             value: totals.value, kind: 'tokens', unit: 'Token',
             description: '已知用量 · 缺失 usage 不补零',
-            rows: chartData.rows })),
+            rows: chartData.rows, granularity: chartData.granularity })),
         h('div', { className: 'fgw-usage-detail-line' },
           h('span', null, '峰值日 ' + (totals.peakDay || '—') +
             ' · ' + wbCount(totals.peakTokens) + ' ' + metricText),

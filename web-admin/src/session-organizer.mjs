@@ -161,6 +161,15 @@ async function sourceData(stateDir, persistence, registry) {
     return 'unknown'
   }
   const archived = new Set(registry.archivedSessionIds || [])
+  // Archive-manager can cascade into subagents. Reject any known parent or child
+  // relationship rather than implicitly deleting another user's history.
+  const related = new Set()
+  for (const snapshot of snapshots) {
+    const header = snapshot?.header
+    if (typeof header?.parentSession === 'string' && header.parentSession) {
+      related.add(header.id); related.add(header.parentSession)
+    }
+  }
   // A stale snapshot is sufficient for offline history inventory but never
   // proof that a Session is currently executing.
   const active = new Set((runtime.stale ? [] : runtime.tasks || [])
@@ -184,7 +193,7 @@ async function sourceData(stateDir, persistence, registry) {
       running ? 'active' : binding || scheduleTitle ? 'idle' : 'unbound'
     const chatName = binding?.chatId ? nameMap.get(binding.chatId) : undefined
     records.push({
-      id, idRef: hash(id), root: canonical, legacy,
+      id, idRef: hash(id), root: canonical, legacy, related: related.has(id),
       botId: binding?.botId || (isScheduled ? 'schedule' : ''),
       chatId: binding?.chatId || null, chatRef: binding?.chatRef || null,
       chatName: chatName || null, type: isScheduled ? 'schedule' : chatTypeOf(binding),
@@ -234,7 +243,7 @@ export async function sessionOrganizationInventory(stateDir, services, query = {
     (status === 'all' ||
       (status === 'current' ? !row.archived && !trash.items[row.id] :
       (status === 'trashed' ? Boolean(trash.items[row.id]) :
-       status === 'archived' ? row.archived :
+       status === 'archived' ? row.archived && !trash.items[row.id] :
        row.status === status && !trash.items[row.id]))) &&
     (type === 'all' || row.type === type) &&
     (!query.orphanOnly || row.orphan) &&
@@ -597,8 +606,9 @@ export async function previewRetention(stateDir, services, now = Date.now()) {
   }
   return { available: true, settings, candidates: candidates.length, candidatePreview,
     skippedUnknownActivity,
-    expiredTrash: Object.values(trash.items).filter(item =>
-      now - item.trashedAt >= settings.trashKeepDays * 86400000).length,
+    expiredTrash: data.records.filter(row => trash.items[row.id] &&
+      now - trash.items[row.id].trashedAt >= settings.trashKeepDays * 86400000).length,
+    autoDeleteBlockedReason: '尚无跨进程原生写入排他协议；到期仅预览，不自动永久删除。',
     physicalDeleteAvailable: false, runtimeFresh: !data.runtime.stale }
 }
 export function autoArchiveExpiredSessions(stateDir, services, now = Date.now()) {
@@ -714,7 +724,7 @@ async function deletionCandidate(stateDir, services, sessionRef) {
   const data = await sourceData(stateDir, services.persistence, services.registry)
   if (!data.available) throw Object.assign(new Error(data.reason), { status: 503 })
   const row = onlyRow(data, sessionRef)
-  if (!row.archived || row.bound || !row.orphan || row.status === 'active' || row.running ||
+  if (!row.archived || row.related || row.bound || !row.orphan || row.status === 'active' || row.running ||
     row.type === 'schedule' || data.activeTasks[row.id] || data.runtime.stale ||
     data.runtime.stats?.pendingApprovals || data.runtime.stats?.inboxPending ||
     data.runtime.stats?.outboxPending) {
@@ -745,8 +755,8 @@ export function permanentlyDeleteNativeSession(stateDir, services, sessionRef) {
     // The storage owner must refuse live writers and clean all DSH indices.
     // Explicitly disallow forced live deletion and retained full-log backups.
     const report = await deleter.delete(row.id, { force: false, backup: false })
-    if (!report || typeof report !== 'object' ||
-      report.deleted === false || report.ok === false || report.success === false)
+    if (!report || typeof report !== 'object' || report.deleted !== true ||
+      report.ok === false || report.success === false)
       throw Object.assign(new Error('删除服务没有确认删除成功'), { status: 503 })
     if (typeof deleter.presentSessionIds === 'function') {
       const present = await deleter.presentSessionIds()
@@ -773,7 +783,7 @@ export function permanentlyDeleteNativeSession(stateDir, services, sessionRef) {
 /** Batch operations never share raw Session IDs with the browser. A small
  * selection is previewed first, then each action revalidates at execution. */
 const NATIVE_BATCH_LIMIT = 20
-const NATIVE_BATCH_ACTIONS = new Set(['archive', 'restore', 'delete'])
+const NATIVE_BATCH_ACTIONS = new Set(['archive', 'restore', 'trash', 'restore-trash', 'delete'])
 export function validateNativeSessionBatch(input) {
   if (!isObj(input) || Object.keys(input).some(key => !['action','sessionRefs'].includes(key)) ||
     !NATIVE_BATCH_ACTIONS.has(input.action) || !Array.isArray(input.sessionRefs) ||
@@ -795,9 +805,21 @@ function batchRowReason(action, row, data, trash, services) {
     if (!row.orphan || row.running || row.status !== 'unbound') return '会话仍在运行或状态未知'
     return null
   }
+  if (action === 'trash') {
+    if (trash.items[row.id]) return '已经在回收站'
+    try { eligibleToTrash(data, row) } catch { return '会话仍被引用、运行中或状态待确认' }
+    if (typeof services.registry?.unarchiveSession !== 'function') return '当前 DSH 无法安全恢复'
+    return null
+  }
   if (!row.archived) return '不是已归档的对话'
   if (row.status === 'active' || row.running || data.activeTasks[row.id]) return '会话正在使用'
+  if (action === 'restore-trash') {
+    if (!trash.items[row.id]) return '不在回收站'
+    if (typeof services.registry?.unarchiveSession !== 'function') return '当前 DSH 无法安全恢复'
+    return null
+  }
   if (action === 'restore') {
+    if (trash.items[row.id]) return '请在回收站恢复'
     if (typeof services.registry?.unarchiveSession !== 'function')
       return '当前 DSH 无法恢复归档'
     return null
@@ -854,13 +876,11 @@ export async function executeNativeSessionBatch(stateDir, services, input) {
       if (action === 'archive') {
         await archiveNativeSession(stateDir, services, row.id)
       } else if (action === 'restore') {
-        if (trash.items[row.id]) {
-          const result = await restoreNativeSessionFromTrash(stateDir, services, ref)
-          if (result.target === 'archived')
-            await restoreNativeSession(stateDir, services, ref)
-        } else {
-          await restoreNativeSession(stateDir, services, ref)
-        }
+        await restoreNativeSession(stateDir, services, ref)
+      } else if (action === 'trash') {
+        await moveNativeSessionToTrash(stateDir, services, ref)
+      } else if (action === 'restore-trash') {
+        await restoreNativeSessionFromTrash(stateDir, services, ref)
       } else {
         await permanentlyDeleteNativeSession(stateDir, services, ref)
       }
