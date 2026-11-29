@@ -478,7 +478,7 @@ test('agent preset view exposes the sanitized roster and saved selection without
   assert.equal(view.stale, true)
 })
 
-test('usage heatmap is a labelled calendar with a theme-aware ramp and one shared tooltip', () => {
+test('usage heatmap is a labelled calendar with a theme-aware ramp and one stable shared inspector', () => {
   const panel = readFileSync(path.join(root, 'src/usage-panel.js'), 'utf8')
   const css = readFileSync(path.join(root, 'src/client.css'), 'utf8')
   assert.match(panel, /function UsageHeatmap/)
@@ -488,7 +488,7 @@ test('usage heatmap is a labelled calendar with a theme-aware ramp and one share
   assert.match(panel, /className: 'fgw-heatmap-week'/)
   assert.match(panel, /role: 'grid'/)
   // One shared tooltip instead of hundreds of native title attributes.
-  assert.match(panel, /fgw-heat-tip/)
+  assert.match(panel, /fgw-usage-inspector-detail/)
   assert.match(panel, /aria-label': cellLabel\(day\)/)
   assert.match(panel, /fgw-heat-today/)
   assert.doesNotMatch(panel, /title: tooltip/)
@@ -496,7 +496,7 @@ test('usage heatmap is a labelled calendar with a theme-aware ramp and one share
   assert.match(css, /\.fgw-heat-1 \{ background:color-mix\(in srgb,var\(--primary/)
   assert.match(css, /\.fgw-heat-today \{/)
   assert.match(css, /\.fgw-heatmap-scroll \{[^}]*border-radius:11px/)
-  assert.match(css, /\.fgw-heat-tip \{[^}]*position:fixed/)
+  assert.doesNotMatch(css, /\.fgw-heat-tip \{[^}]*position:fixed/)
   assert.match(css, /\.fgw-heatmap-xl \{ --fgw-heat-cell:26px; \}/)
   assert.match(built, /fgw-heatmap-foot/)
 })
@@ -639,10 +639,19 @@ test('model and bot bars scale values and reveal details on hover, touch and foc
     tree.children[1].props[handler](event)
     assert.equal(tip.row.value, 25)
     const shown = bars({ metricText: '总 Token', rows })
-    assert.equal(shown.children.at(-1).props.role, 'tooltip')
-    assert.equal(shown.children.at(-1).children[1].children[1].children[0], '25')
+    assert.equal(shown.children.at(-1).props.role, 'status')
+    assert.equal(shown.children.at(-1).children[0].children[1].children[0], '25 总 Token')
   }
+  tree = bars({ metricText: '总 Token', rows })
   tree.children[1].props.onBlur()
+  assert.equal(tip, null)
+  tree = bars({ metricText: '总 Token', rows })
+  tree.children[1].props.onClick()
+  assert.equal(tip.pinned, true)
+  tree = bars({ metricText: '总 Token', rows })
+  tree.children[1].props.onMouseLeave()
+  assert.equal(tip.pinned, true)
+  tree.children[1].props.onKeyDown({ key: 'Escape' })
   assert.equal(tip, null)
   const botTree = bars({ metricText: '输入 Token', rows, kind: 'bot' })
   assert.equal(botTree.children[0].children[0].children[0].children[0], 'bot-a')
