@@ -218,6 +218,22 @@ describe('LarkTransport (SDK mocked)', () => {
     expect(states).toContain('connected')
   })
 
+  it('enables the SDK liveness watchdog and observes reconnect callbacks after readiness', async () => {
+    const t = transport()
+    const states: string[] = []
+    try {
+      await t.connect({ onMessage: () => {}, onStateChange: state => states.push(state) })
+      const params = sdkState.wsParams[0]!
+      expect(params).toMatchObject({ wsConfig: { pingTimeout: 10 }, autoReconnect: true })
+      // The SDK owns ping/pong timing; these callbacks model its reconnect path.
+      ;(params.onReconnecting as () => void)()
+      expect(t.state).toBe('reconnecting')
+      ;(params.onReconnected as () => void)()
+      expect(t.state).toBe('connected')
+      expect(states.slice(-2)).toEqual(['reconnecting', 'connected'])
+    } finally { await t.close() }
+  })
+
   it('normalizes im.message.receive_v1 into an InboundMessage', async () => {
     const t = transport()
     const received: unknown[] = []
