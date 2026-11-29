@@ -66,13 +66,17 @@ function FeishuSessionCenter({ compaction, compactionStale = false }) {
     view==='context'&&h('details',{open:true,className:'fgw-session-details fgw-context-compaction'},
       h('summary',null,'上下文管理 · '+(compactionStale?'运行状态待更新':
         compaction?.available===true && compaction?.automaticCompletedInProcess>0?'已观察到自动压缩':
-        compaction?.available===true?'原生引擎可用 · 自动状态待验证':
+        compaction?.available===true?(compaction.autoEnabled===true?'自动策略已开启':compaction.autoEnabled===false?'自动策略已关闭':'原生引擎可用 · 自动状态待验证'):
         compaction?.available===false?'未检测到原生压缩引擎':'运行状态未同步')),
       h('p',null,'历史对话接近上下文容量时，DSH 可以压缩旧内容以继续对话。该功能由原生压缩组件负责。'),
       h('div',{className:'fgw-session-meta'},
         h('p',null,'自动压缩：',compactionStale?'状态待更新':
           compaction?.available!==true?'尚不可确认':
+          compaction.autoEnabled===true?'已启用':compaction.autoEnabled===false?'已关闭':
           compaction.automaticCompletedInProcess>0?'已观察到真实自动压缩':'未验证（不代表已关闭）'),
+        !compactionStale&&typeof compaction?.thresholdRatio==='number'&&h('p',null,'默认触发比例：',Math.round(compaction.thresholdRatio*100),'%（非实时占用率）'),
+        !compactionStale&&typeof compaction?.headroomTokens==='number'&&h('p',null,'默认安全余量：',compaction.headroomTokens,' tokens'),
+        !compactionStale&&typeof compaction?.modelPolicyCount==='number'&&h('p',null,'模型专用策略：',compaction.modelPolicyCount,' 条'),
         h('p',null,'本次运行完成：',compaction?.completedInProcess??'—',
           ' 次 · 自动 ',compaction?.automaticCompletedInProcess??'—',
           ' · 手动 ',compaction?.manualCompletedInProcess??'—',
@@ -82,7 +86,7 @@ function FeishuSessionCenter({ compaction, compactionStale = false }) {
         compaction?.lastCompletedAt&&h('p',null,'最近完整压缩：',opsDate(compaction.lastCompletedAt),
           ' · ',({automatic:'自动',manual:'手动',unclassified:'未分类'})[compaction.lastTrigger]||'来源未知',
           ' · 替换历史项 ',compaction.lastShadowedItems??0,' 个')),
-      h('p',{className:'fgw-muted'},'只有宿主产生的原生事件才能证明自动压缩实际发生。引擎可用不等于 auto 已启用；当前接口无法可靠读取实时上下文百分比或配置值。'),
+      h('p',{className:'fgw-muted'},'只读显示原生引擎公开的默认策略；模型专用策略与输出预留可能降低实际阈值。旧版本无法读取时显示未知。只有原生完成事件能证明压缩实际发生，不以累计用量推算实时上下文占比。'),
       h('p',null,'在飞书发送 ',h('code',null,'/context'),' 查看当前聊天的事件统计；发送 ',
         h('code',null,'/compact'),' 手动压缩旧历史。压缩不会删除原始 Session 日志。'),
       h('p',{className:'fgw-muted'},'检查自动策略：在 feishu-channel Profile 确认已挂载 @deepseek-ai/dsh-compaction-basic、auto: true，并为小窗口模型调整 headroomTokens。'),
@@ -473,7 +477,7 @@ function FeishuNativeSessionLedger({ mode = 'history' }) {
               h(React.Fragment,null,
                 h('button',{type:'button',className:'fgw-refresh',
                   disabled:busy||dialogBusy||!report?.canRestore,
-                  title:report?.canRestore?'恢复到正常对话列表':'当前 DSH 版本没有可用的恢复接口',
+                  title:report?.canRestore?'恢复到移入回收站前的状态':'当前 DSH 版本没有可用的恢复接口',
                   onClick:()=>void startNativeAction('restore-trash',[x])},'恢复'),
                 h('button',{type:'button',className:'fgw-refresh fgw-archive-delete',
                   disabled:busy||dialogBusy||!report?.canDelete||!x.orphan||x.type==='schedule',

@@ -65,6 +65,7 @@ interface AgentPresetRegistryLike {
 }
 
 interface NativeCompactionLike {
+  readonly config?: unknown
   compactNow(agent: unknown, signal: AbortSignal): Promise<{
     shadowedSeqs?: unknown
     shadowedTokenCount?: unknown
@@ -459,7 +460,7 @@ export class DshSessionBridge implements SessionBridge {
     } catch { return undefined }
   }
 
-  /** Availability means the host has a compaction backend, NOT that auto=true was verified. */
+  /** Read only known native policy fields; missing or malformed config stays unknown. */
   compactionStatus(sessionId?: string): SessionCompactionStatus {
     const snapshots = sessionId
       ? [this.compactionObserved.get(sessionId)].filter((value): value is ObservedCompaction => value !== undefined)
@@ -472,8 +473,23 @@ export class DshSessionBridge implements SessionBridge {
     const failed = snapshots.reduce((sum, value) => sum + value.failedCount, 0)
     const lastAuto = Math.max(0, ...snapshots.map(value => value.lastAutoCompletedAt ?? 0))
     const lastFailure = Math.max(0, ...snapshots.map(value => value.lastFailedAt ?? 0))
+    const engine = this.disposed ? undefined : this.nativeCompaction()
+    let config: Record<string, unknown> = {}
+    try {
+      const value = engine?.config
+      if (value && typeof value === 'object' && !Array.isArray(value))
+        config = value as Record<string, unknown>
+    } catch { /* optional runtime capability */ }
+    const ratio = config.thresholdRatio
+    const headroom = config.headroomTokens
     return {
-      available: !this.disposed && Boolean(this.nativeCompaction()),
+      available: Boolean(engine),
+      ...(typeof config.auto === 'boolean' ? { autoEnabled: config.auto } : {}),
+      ...(typeof ratio === 'number' && Number.isFinite(ratio) && ratio > 0 && ratio <= 1
+        ? { thresholdRatio: ratio } : {}),
+      ...(typeof headroom === 'number' && Number.isSafeInteger(headroom) && headroom >= 0
+        ? { headroomTokens: headroom } : {}),
+      ...(Array.isArray(config.modelPolicies) ? { modelPolicyCount: config.modelPolicies.length } : {}),
       completedInProcess: total,
       automaticCompletedInProcess: auto,
       manualCompletedInProcess: manual,

@@ -191,6 +191,10 @@ export async function readOpsSnapshot(dir, now = Date.now()) {
       typeof doc.compaction.available === 'boolean' ? {
       compaction: {
         available: doc.compaction.available,
+        ...(doc.compaction.available && typeof doc.compaction.autoEnabled === 'boolean' ? { autoEnabled: doc.compaction.autoEnabled } : {}),
+        ...(doc.compaction.available && typeof doc.compaction.thresholdRatio === 'number' && Number.isFinite(doc.compaction.thresholdRatio) && doc.compaction.thresholdRatio > 0 && doc.compaction.thresholdRatio <= 1 ? { thresholdRatio: doc.compaction.thresholdRatio } : {}),
+        ...(doc.compaction.available && Number.isSafeInteger(doc.compaction.headroomTokens) && doc.compaction.headroomTokens >= 0 ? { headroomTokens: doc.compaction.headroomTokens } : {}),
+        ...(doc.compaction.available && Number.isSafeInteger(doc.compaction.modelPolicyCount) && doc.compaction.modelPolicyCount >= 0 ? { modelPolicyCount: doc.compaction.modelPolicyCount } : {}),
         completedInProcess: safeNum(doc.compaction.completedInProcess) ?? 0,
         automaticCompletedInProcess: safeNum(doc.compaction.automaticCompletedInProcess) ?? 0,
         manualCompletedInProcess: safeNum(doc.compaction.manualCompletedInProcess) ?? 0,

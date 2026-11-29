@@ -85,7 +85,7 @@ test('operations panels display real data and configuration actions', () => {
 })
 
 
-test('Session center exposes one archive view and safe in-page dialogs', () => {
+test('Session center separates archive, trash and context with safe in-page dialogs', () => {
   const native = readFileSync(path.join(root, 'src/native-session-panel.js'), 'utf8')
   const css = readFileSync(path.join(root, 'src/client.css'), 'utf8')
   const pages = readFileSync(path.join(root, 'src/ops-pages.js'), 'utf8')
@@ -96,12 +96,14 @@ test('Session center exposes one archive view and safe in-page dialogs', () => {
   }
   assert.ok(native.includes("['archive','已归档']"))
   assert.ok(!native.includes("['recycle','回收站']"))
-  assert.ok(!native.includes("['trash','回收站']"))
+  assert.ok(native.includes("['trash','回收站']"))
+  assert.ok(native.includes("['retention','自动整理']"))
+  assert.ok(native.includes("['context','上下文管理']"))
   assert.ok(native.includes('@michengai/dsh-archive-manager'))
   const server = readFileSync(path.join(root, 'src/server.mjs'), 'utf8')
   assert.ok(server.includes('createArchiveManagerDeleter('))
   assert.ok(!server.includes("ctx.get('sessionAdmin')"))
-  for (const label of ['批量归档', '批量恢复', '批量删除', '选择本页', '清空选择']) {
+  for (const label of ['批量归档', '批量恢复', '批量永久删除', '选择本页', '清空选择']) {
     assert.ok(native.includes(label), label)
   }
   assert.ok(native.includes('fgw-native-session-checkbox'))
