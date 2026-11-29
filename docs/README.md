@@ -16,7 +16,7 @@
 
 | 功能 | 主要说明 | 进一步参考 |
 | --- | --- | --- |
-| 会话历史、归档与关联 | [会话管理](SESSION-CENTER-UX.md) | [关联与工作区的技术边界](SESSION-LIFECYCLE.md)、[工作区整理](FEISHU-SESSION-ORGANIZATION.md) |
+| 会话历史、归档、回收站与关联 | [会话管理](SESSION-CENTER-UX.md) | [关联与工作区的技术边界](SESSION-LIFECYCLE.md)、[工作区整理](FEISHU-SESSION-ORGANIZATION.md) |
 | 上下文自动压缩和手动 `/compact` | [上下文压缩](CONTEXT-COMPACTION.md) | [飞书聊天命令](FEISHU-CHANNEL.md) |
 | 定时任务 | [定时任务](SCHEDULED-TASKS.md) | [Schedule API 合约](SCHEDULE-API-CONTRACT.md) |
 | 群聊与 @ | [群聊管理](GROUP-CHAT.md) | [飞书权限](FEISHU-APP.md) |
@@ -41,7 +41,7 @@
 
 - **自动永久删除与按期限物理清理**：尚未支持；手动永久删除只有在 DSH 安全删除服务可用时才开放，[Issue #37](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/issues/37)。
 - 媒体双向传输等仍需按相应 GitHub Issue 与当前源码确认。
-- 会话管理最新 UI 与安全删除集成的验收状态见 [PR #41](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/pull/41)；**通过 CI 不等于已经发布或实机验收**。
+- beta.3 的隔离环境验收与未覆盖场景见 [发布前验收报告](../research/BETA3-PRERELEASE-REPORT.md)；**通过 CI 不等于已经发布或实机验收**。
 
 ## 维护约定
 

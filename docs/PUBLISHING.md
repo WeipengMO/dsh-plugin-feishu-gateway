@@ -5,7 +5,7 @@
 - [dsh-plugin-feishu-gateway](https://www.npmjs.com/package/dsh-plugin-feishu-gateway)（`feishu-channel` Profile）
 - [dsh-plugin-feishu-admin](https://www.npmjs.com/package/dsh-plugin-feishu-admin)（`web` Profile）
 
-[自动发布工作流](../.github/workflows/npm-publish.yml)使用 npm Trusted Publishing（OIDC），**不需要 GitHub Secrets 中的 `NPM_TOKEN`**。只有发布一个 GitHub Release（`published` 事件）才会执行；`git push`、PR 和仅推送 Tag 都不会触发 npm 发布。
+[自动发布工作流](../.github/workflows/npm-publish.yml)使用 npm Trusted Publishing（OIDC），**不需要 GitHub Secrets 中的 `NPM_TOKEN`**。发布 GitHub Release（`published` 事件）或显式手动重试发布工作流时才会执行；`git push`、PR 和仅推送 Tag 都不会触发 npm 发布。
 
 > **已验证**：`v0.1.0-beta.1` 由维护者手动发布，`v0.1.0-beta.2` 已由 GitHub Actions 的 npm Trusted Publishing (OIDC) 成功发布两包。后续请使用未占用的新版本（如 `v0.1.0-beta.3`）。
 
@@ -66,7 +66,7 @@ git push origin main
 - 勾选 **Set as a pre-release**
 - 填写变更说明，点击 **Publish release**
 
-创建 Draft 但未 Publish 不触发自动发布。**仅 `git push origin v0.1.0-beta.3` 不触发**。Release 标签必须指向当时最新的 `main` 提交，且两个 package.json 都是 `0.1.0-beta.3`。
+创建 Draft 但未 Publish 不触发自动发布。**仅 `git push origin v0.1.0-beta.3` 不触发**。Release 标签必须指向当时最新的 `main` 提交，且两个 package.json 的版本都与 Tag 一致。
 
 ### 3. 查看发布状态
 
@@ -101,7 +101,7 @@ npm view dsh-plugin-feishu-admin dist-tags --json
 - `ENEEDAUTH`、`E403`：检查**两个** npm 包是否都绑定了 Trusted Publisher，workflow filename、环境名称、仓库拥有者和 Allow npm publish 是否正确；确保发布 Job 使用 GitHub-hosted runner，Node 24 和 npm ≥11.5.1。
 - Tag 与版本不一致：修复代码、提交到 main，并**创建新的**版本 Tag/Release；不要强行修改已经发布的 npm 包。
 - 两包不是原子发布。如果 Gateway 成功而 Admin 失败，可在同一 GitHub Action 中重新运行失败 Job。工作流会比较 npm 上已有版本的包 SHA1：文件完全相同则跳过，内容不同则停止，避免覆盖已发布的版本。
-- 已发布到 npm 的 `name@version` 不能覆盖：修复后需发布新版本（如 `beta.3`），不要重写已发布版本。
+- 已发布到 npm 的 `name@version` 不能覆盖：修复后需发布新的未占用版本，不要重写已发布版本。
 - 回滚通常是让用户安装上一版；需要时可手动调整 npm dist-tag（本工作流**不授权** dist-tag 管理），但不能因此改变已经发布的 tarball。
 
 推荐同时启用 npm 账户 2FA、GitHub branch/tag protection，并将 GitHub Actions 的 npm 发布权限限制在专用 `npm-release` 环境。更多安全要求见 [SECURITY.md](../SECURITY.md)。

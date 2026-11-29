@@ -14,7 +14,7 @@
 | 首次安装两个 Profile | [首次部署](../docs/GETTING-STARTED.md) |
 | 管理台各入口 | [Web 管理说明](../docs/WEB-ADMIN.md) |
 | Skills 技能库 | [飞书专属 Skills](../docs/FEISHU-SKILLS.md) |
-| 会话归档、关联、回收站规划 | [会话管理](../docs/SESSION-CENTER-UX.md) |
+| 会话归档、关联、回收站与上下文管理 | [会话管理](../docs/SESSION-CENTER-UX.md) |
 | 升级、服务、代理与排障 | [运维手册](../docs/OPERATIONS.md) |
 | API / 安全 / 测试 | [开发说明](../docs/DEVELOPMENT.md)、[技术架构](../docs/ARCHITECTURE.md) |
 
@@ -35,10 +35,10 @@ pnpm --dir web-admin test
 
 ## 可选的永久删除扩展
 
-正常浏览、归档、恢复和管理飞书聊天**不需要**额外插件。若希望在「飞书管理 → 会话管理 → 已归档」中使用永久删除，需要在 **DSH Web `web` Profile** 可选安装 [@michengai/dsh-archive-manager](https://github.com/MichengAI/dsh-archive-manager)：
+正常浏览、归档、恢复和管理飞书聊天**不需要**额外插件。若希望在「飞书管理 → 会话管理 → 回收站」中使用永久删除，需要在 **DSH Web `web` Profile** 可选安装 [@michengai/dsh-archive-manager](https://github.com/MichengAI/dsh-archive-manager)：
 
 ```bash
 dsh plugin --profile web add @michengai/dsh-archive-manager
 ```
 
-Web Admin 会在运行时检查 `workspaceRegistry.archivedSessionMetadata`、`deleteArchivedSessions` 和 `deleteSession` 是否全部可用；没有安装、没有启动或服务状态不安全时「删除」保持灰色，其他功能正常。安装后需确认 DSH Web 已加载插件，且实际版本兼容；不会自动删除任何会话。详见 [会话管理指南](../docs/SESSION-CENTER-UX.md)。
+Web Admin 会在运行时检查 `workspaceRegistry.archivedSessionMetadata`、`deleteArchivedSessions` 和 `deleteSession` 是否全部可用，并确认原生 live Session 查询服务存在；没有安装、没有启动或服务状态不安全时「删除」保持灰色，其他功能正常。安装后需确认 DSH Web 已加载插件，且实际版本兼容；不会自动删除任何会话。详见 [会话管理指南](../docs/SESSION-CENTER-UX.md)。

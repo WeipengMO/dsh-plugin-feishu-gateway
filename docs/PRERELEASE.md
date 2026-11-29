@@ -1,4 +1,4 @@
-# 测试版发布前检查（0.1.0-beta.1 / npm beta）
+# 测试版发布前检查（npm beta）
 
 适用于 **Gateway 和 Web Admin 两个独立 npm 包**。日常自动发布参见 [GitHub → npm Trusted Publishing](PUBLISHING.md)；本页手动上传仅用于特殊情况下的后备操作。这是一份发布门禁与验收清单，
 不是“CI 通过即允许上线”的声明。**先测试、后发布；不得在生产 Profile 试错。**
