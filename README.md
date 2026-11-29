@@ -79,6 +79,8 @@ dsh plugin --profile web add ./dsh-plugin-feishu-admin-0.1.0-beta.2.tgz
 
 **不要**把真实 App Secret 写进 Git、README 或截图；不要同时运行两个使用同一 App ID 的 Gateway。
 
+普通聊天的每轮 Agent 输入都会附带提交时刻及其时区，供“今天 / 最近 / 这周”等相对时间问题使用。默认跟随 Gateway 进程的系统时区；如果服务器使用 UTC 而你需要北京时间，在 `feishu-channel` Profile 的 Gateway 插件 `config` 中设置 `timeZone: Asia/Shanghai`，然后重启 Gateway。支持 `UTC` 或有效的 IANA 时区（例如 `America/New_York`），不使用固定 UTC 偏移；此选项不改变原生定时任务各自的时区。
+
 ### 4. 验证是否安装成功
 
 - 在 DSH Web 左侧找到 **飞书管理**，查看 Gateway 连接和运行状态。
