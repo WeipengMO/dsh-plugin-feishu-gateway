@@ -194,28 +194,67 @@ describe('result evaluation', () => {
   it('evaluates timeout/cancel/error isolation', () => {
     const ok = evaluateIsolation({
       isolation: {
-        timeout: { newSession: true, oldTextLeaked: false },
+        timeout: { timedOut: true, branchConsistent: true, retained: false, isolated: true, newSession: true, oldTextLeaked: false },
         cancel: { newSession: true, oldTextLeaked: false },
         error: { newSession: true, oldTextLeaked: false },
         eventIsolation: { crossAttributed: 0 },
       },
     })
     expect(ok).toMatchObject({
-      allScenariosPresent: true, allCreateNewSession: true,
+      allScenariosPresent: true, timeoutFired: true, timeoutBranchConsistent: true,
+      cancelIsolated: true, errorIsolated: true,
       noOldTextLeaked: true, noCrossAttributedEvents: true,
     })
 
     const bad = evaluateIsolation({
       isolation: {
-        timeout: { newSession: true, oldTextLeaked: false },
+        timeout: { timedOut: true, branchConsistent: true, newSession: true, oldTextLeaked: false },
         cancel: { newSession: true, oldTextLeaked: false },
         error: { newSession: false, oldTextLeaked: true },
         eventIsolation: { crossAttributed: 12 },
       },
     })
-    expect(bad.allCreateNewSession).toBe(false)
+    expect(bad.errorIsolated).toBe(false)
     expect(bad.noOldTextLeaked).toBe(false)
     expect(bad.noCrossAttributedEvents).toBe(false)
+  })
+
+  it('accepts a retained Session after a real timeout only when the diagnostic matches', () => {
+    const retained = evaluateIsolation({
+      isolation: {
+        // DSH confirmed the native Agent went idle, so the Gateway kept the
+        // binding and said so: this is the documented long-turn recovery path.
+        timeout: { timedOut: true, branchConsistent: true, retained: true, isolated: false, newSession: false, oldTextLeaked: false },
+        cancel: { newSession: true, oldTextLeaked: false },
+        error: { newSession: true, oldTextLeaked: false },
+        eventIsolation: { crossAttributed: 0 },
+      },
+    })
+    expect(retained.timeoutFired).toBe(true)
+    expect(retained.timeoutBranchConsistent).toBe(true)
+
+    const inconsistent = evaluateIsolation({
+      isolation: {
+        // Claimed "retained" but the next turn landed in a different Session.
+        timeout: { timedOut: true, branchConsistent: false, retained: true, isolated: false, newSession: true, oldTextLeaked: false },
+        cancel: { newSession: true, oldTextLeaked: false },
+        error: { newSession: true, oldTextLeaked: false },
+        eventIsolation: { crossAttributed: 0 },
+      },
+    })
+    expect(inconsistent.timeoutBranchConsistent).toBe(false)
+  })
+
+  it('fails a "timeout" scenario that never actually timed out', () => {
+    const neverTimedOut = evaluateIsolation({
+      isolation: {
+        timeout: { timedOut: false, branchConsistent: true, newSession: false, oldTextLeaked: false },
+        cancel: { newSession: true, oldTextLeaked: false },
+        error: { newSession: true, oldTextLeaked: false },
+        eventIsolation: { crossAttributed: 0 },
+      },
+    })
+    expect(neverTimedOut.timeoutFired).toBe(false)
   })
 
   it('exposes a stable default token for documentation parity', () => {

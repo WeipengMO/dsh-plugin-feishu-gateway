@@ -180,7 +180,15 @@ async function runSessionBridge(opts) {
     const r3 = await waitFor(() => readJson(path.join(p3.probeStateDir, 'probe-result.json')), { timeoutMs: 240000, label: 'isolation probe result' })
     await host3.finish()
     const c3 = evaluateIsolation(r3)
-    report.checks['isolation'] = verdict({ allScenariosPresent: c3.allScenariosPresent, allCreateNewSession: c3.allCreateNewSession, noOldTextLeaked: c3.noOldTextLeaked, noCrossAttributedEvents: c3.noCrossAttributedEvents })
+    report.checks['isolation'] = verdict({
+      allScenariosPresent: c3.allScenariosPresent,
+      timeoutFired: c3.timeoutFired,
+      timeoutBranchConsistent: c3.timeoutBranchConsistent,
+      cancelIsolated: c3.cancelIsolated,
+      errorIsolated: c3.errorIsolated,
+      noOldTextLeaked: c3.noOldTextLeaked,
+      noCrossAttributedEvents: c3.noCrossAttributedEvents,
+    })
     report.home3 = home3
 
     const allPass = Object.values(report.checks).every((c) => c.result === 'PASS')

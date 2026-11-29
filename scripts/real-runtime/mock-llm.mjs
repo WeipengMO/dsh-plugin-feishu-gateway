@@ -20,6 +20,7 @@
  */
 import http from 'node:http'
 import { appendFile } from 'node:fs/promises'
+import { generateReply, humanText, textOf } from './mock-llm-core.mjs'
 
 const port = Number(process.argv[2] || 18080)
 const logFile = process.env.MOCK_LLM_LOG || ''
@@ -27,38 +28,10 @@ const fixedDelayMs = Number(process.env.MOCK_LLM_DELAY_MS || 0)
 let failOnce = process.env.MOCK_LLM_FAIL_ONCE === '1'
 const failPattern = process.env.MOCK_LLM_FAIL_PATTERN || ''
 
-const textOf = (m) => {
-  if (!m) return ''
-  if (typeof m.content === 'string') return m.content
-  if (Array.isArray(m.content)) return m.content.map((c) => (typeof c?.text === 'string' ? c.text : '')).join('')
-  return ''
-}
-
-/** DSH injects runtime-context / system-reminder blocks as role:user messages. */
-function realUserText(text) {
-  return text && !text.startsWith('<system-reminder>')
-    && !text.startsWith('Current runtime context.')
-}
-
 /** Token the probe asks the model to remember (injected by the harness). */
 const MEMORY_TOKEN = process.env.MOCK_LLM_TOKEN || ''
 
-function generateReply(messages) {
-  const userTexts = messages.filter((m) => m && m.role === 'user').map(textOf)
-  const assistantTexts = messages.filter((m) => m && m.role === 'assistant').map(textOf)
-  const realUsers = userTexts.filter(realUserText)
-  const current = realUsers[realUsers.length - 1] || ''
-  // Strict: ONLY earlier REAL user turns + earlier assistant messages are
-  // memory. The current prompt itself must not be able to answer the recall.
-  const prior = [...realUsers.slice(0, -1), ...assistantTexts].join('\n')
-  const isRecall = /[?？]|什么|多少|重复|上一轮|刚才|再次|记住|字符串/.test(current)
-  // Extractive memory: find the configured token, else a generic shape.
-  const found = MEMORY_TOKEN && prior.includes(MEMORY_TOKEN)
-    ? MEMORY_TOKEN
-    : (prior.match(/\b[A-Z]{2,}-\d{3,}\b/g) || []).pop()
-  if (isRecall && found) return found
-  return `已记录：${current}`
-}
+const replyFor = (messages) => generateReply(messages, MEMORY_TOKEN)
 
 const server = http.createServer((req, res) => {
   const url = req.url || ''
@@ -74,15 +47,18 @@ const server = http.createServer((req, res) => {
       let parsed = {}
       try { parsed = JSON.parse(body || '{}') } catch { /* ignore */ }
       const messages = Array.isArray(parsed.messages) ? parsed.messages : []
-      const realUsers = messages.filter((m) => m && m.role === 'user').map(textOf).filter(realUserText)
+      const realUsers = messages.filter((m) => m && m.role === 'user').map((m) => humanText(textOf(m))).filter(Boolean)
       const current = realUsers[realUsers.length - 1] || ''
-      const replyText = generateReply(messages)
+      const replyText = replyFor(messages)
       // HOST_KEEPALIVE holds the one-shot headless task open so the DSH host
       // does NOT begin teardown (which unregisters agents/sessions) while the
       // probe runs its three turns in the SAME process.
       const delayMs = fixedDelayMs
         || (/HOST_KEEPALIVE/.test(current) ? 45000 : 0)
         || (/DELAY_MARKER/.test(current) ? 600 : 0)
+        // Longer than the 5 s floor that resolveConfig() enforces on
+        // replyTimeoutMs, so a "slow turn" can genuinely exceed the deadline.
+        || (/SLOW_MARKER/.test(current) ? 8000 : 0)
       const shouldFail = failOnce || (failPattern && current.includes(failPattern))
       if (failOnce) failOnce = false
 
