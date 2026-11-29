@@ -351,7 +351,12 @@ export interface AgentPresetCatalog {
 export interface SessionCompactionStatus {
   /** The DSH Host has a compaction engine with compactNow(). */
   readonly available: boolean
-  /** True only for an observed native compaction; reset on Gateway restart. */
+  /** Read-only native default policy when the mounted engine exposes validated config. */
+  readonly autoEnabled?: boolean
+  readonly thresholdRatio?: number
+  readonly headroomTokens?: number
+  readonly modelPolicyCount?: number
+  /** Observed native compactions; reset on Gateway restart. */
   readonly completedInProcess: number
   /** Count only when the native start marker identifies a numbered agent turn. */
   readonly automaticCompletedInProcess?: number

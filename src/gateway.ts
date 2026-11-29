@@ -624,8 +624,11 @@ export class FeishuGateway {
             ? (status.automaticCompletedInProcess ?? 0) > 0
               ? '自动压缩：本次启动后已观察到 ' + status.automaticCompletedInProcess +
                 ' 次 DSH 原生自动压缩。'
-              : '自动压缩：尚未观察到自动触发，auto 配置状态无法从当前原生接口确认；请检查 feishu-channel Profile。'
+              : '自动压缩：本次启动后尚未观察到自动触发。'
             : '自动压缩：未检测到原生引擎；请在 feishu-channel Profile 中检查 dsh-compaction-basic。',
+          typeof status?.autoEnabled === 'boolean' ? '原生自动策略：' + (status.autoEnabled ? '已启用' : '已关闭') : '原生自动策略配置：未知',
+          typeof status?.thresholdRatio === 'number' ? '默认触发比例：' + Math.round(status.thresholdRatio * 100) + '%（实际阈值还受输出预留、余量及模型覆盖配置限制）' : '',
+          typeof status?.headroomTokens === 'number' ? '默认额外预留：' + status.headroomTokens + ' tokens' : '',
           '触发机制：DSH compaction-basic 按目标模型上下文、输出预留与安全余量判断；不是按累计 Token 消耗。',
           status?.available
             ? '已观察到的手动压缩：' + (status.manualCompletedInProcess ?? 0) +

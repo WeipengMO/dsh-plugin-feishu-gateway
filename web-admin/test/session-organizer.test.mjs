@@ -370,7 +370,7 @@ test('normal history search finds human-readable DSH conversation titles without
   assert.ok(!('sessionId' in result.items[0]))
 })
 
-test('archived history is one list, including legacy recycle-bin entries', async t => {
+test('archived history and recycle bin have disjoint lists', async t => {
   const f = await fixture(t)
   await archiveNativeSession(f.stateDir, f.native, ORPHAN)
   const list = await sessionOrganizationInventory(f.stateDir, f.native, {status:'archived'})
@@ -378,8 +378,9 @@ test('archived history is one list, including legacy recycle-bin entries', async
   const archived = list.items[0]
   await moveNativeSessionToTrash(f.stateDir, f.native, archived.sessionRef)
   const merged = await sessionOrganizationInventory(f.stateDir, f.native, {status:'archived'})
-  assert.equal(merged.total, 1)
-  assert.equal(merged.items[0].status, 'trashed') // UI calls both archived
+  assert.equal(merged.total, 0)
+  const trash = await sessionOrganizationInventory(f.stateDir, f.native, {status:'trashed'})
+  assert.equal(trash.items[0].status, 'trashed')
   const restored = await restoreNativeSessionFromTrash(f.stateDir, f.native, archived.sessionRef)
   assert.equal(restored.target,'archived')
 })
@@ -609,19 +610,23 @@ test('batch deletion requires the optional archive manager and returns per-item 
   assert.equal((await sessionOrganizationInventory(f.stateDir,services,{status:'archived'})).total,0)
 })
 
-test('batch restore understands legacy trash records and preserves native history', async t => {
+test('batch trash restore preserves previous archive state and native history', async t => {
   const f=await fixture(t)
   await archiveNativeSession(f.stateDir,f.native,ORPHAN)
   const row=(await sessionOrganizationInventory(f.stateDir,f.native,
     {status:'archived'})).items[0]
-  await moveNativeSessionToTrash(f.stateDir,f.native,row.sessionRef)
+  const moved=await executeNativeSessionBatch(f.stateDir,f.native,
+    {action:'trash',sessionRefs:[row.sessionRef]})
+  assert.equal(moved.succeeded,1)
+  assert.equal((await previewNativeSessionBatch(f.stateDir,f.native,
+    {action:'restore',sessionRefs:[row.sessionRef]})).eligible,0)
   const preview=await previewNativeSessionBatch(f.stateDir,f.native,
-    {action:'restore',sessionRefs:[row.sessionRef]})
+    {action:'restore-trash',sessionRefs:[row.sessionRef]})
   assert.equal(preview.eligible,1)
   const result=await executeNativeSessionBatch(f.stateDir,f.native,
-    {action:'restore',sessionRefs:preview.eligibleRefs})
+    {action:'restore-trash',sessionRefs:preview.eligibleRefs})
   assert.equal(result.succeeded,1)
-  assert.equal(f.archived.length,0)
+  assert.equal(f.archived.length,1)
   assert.equal(f.snapshots.length,4)
 })
 
@@ -649,4 +654,15 @@ test('archived status never hides an active native writer from batch restore or 
   await assert.rejects(restoreNativeSession(f.stateDir,services,ref),{status:409})
   await assert.rejects(permanentlyDeleteNativeSession(f.stateDir,services,ref),{status:409})
   assert.equal(f.snapshots.length,4)
+})
+
+
+test('parent and child session references block permanent deletion', async t => {
+  const f=await fixture(t)
+  f.snapshots.find(x=>x.header.id===NEXT).header.parentSession=ORPHAN
+  await archiveNativeSession(f.stateDir,f.native,ORPHAN)
+  const ref=(await sessionOrganizationInventory(f.stateDir,f.native,{status:'archived'})).items[0].sessionRef
+  const services={...f.native,deleter:{inspect:async()=>({live:false}),delete:async()=>{throw Error('must not delete parent')}}}
+  await assert.rejects(previewNativePermanentDelete(f.stateDir,services,ref),{status:409})
+  await assert.rejects(permanentlyDeleteNativeSession(f.stateDir,services,ref),{status:409})
 })
