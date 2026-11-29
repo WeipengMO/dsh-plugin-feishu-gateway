@@ -56,7 +56,7 @@ export function createGateway(
     : buildTransports(config, logger)
 
   const bridge = overrides.bridge
-    ?? new DshSessionBridge(overrides.ctx ?? ({ get: () => undefined, on: () => () => undefined, provide: () => () => undefined, effect: () => undefined } satisfies CordisLike), logger)
+    ?? new DshSessionBridge(overrides.ctx ?? ({ get: () => undefined, on: () => () => undefined, provide: () => () => undefined, effect: () => undefined } satisfies CordisLike), logger, config.timeZone)
 
   return new FeishuGateway({ config, logger, transports, bridge })
 }
