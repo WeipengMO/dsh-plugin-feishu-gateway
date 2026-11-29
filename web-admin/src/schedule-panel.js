@@ -593,7 +593,13 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
     error && h('div', { className: 'fgw-alert', role: 'alert' }, schedBound(error, 200)),
     notice && h('div', { className: 'fgw-caution', role: 'status' }, schedBound(notice, 260)),
     pendingId && h('div', { className: 'fgw-caution' },
-      '命令已入队（', schedBound(pendingId, 8), '），正在轮询执行结果…'),
+      '命令已入队（', schedBound(pendingId, 8), '），正在轮询执行结果…',
+      h('button', { type: 'button', className: 'fgw-refresh', onClick: () => {
+        if (!window.confirm('停止前端追踪不会取消 Gateway 命令。请先检查运行历史，避免重复提交。确定停止追踪？')) return
+        setPendingId(null); setPendingForm(false)
+        setNotice('执行结果尚未确认，草稿已保留。请核对任务及审计记录后再操作。')
+        void loadModel()
+      } }, '停止追踪')),
     safeModel.stale && h('div', { className: 'fgw-caution' }, '任务数据可能已过期，请点击「刷新」。'),
     content,
     h('p', { className: 'fgw-footnote' },

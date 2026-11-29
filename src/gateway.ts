@@ -1560,6 +1560,9 @@ export class FeishuGateway {
         activeTurns: health.activeTurns, boundSessions: health.boundSessions,
         pendingApprovals: health.pendingApprovals, processed: health.processed,
         errors: health.errors, outboxPending: health.outbox.pending,
+        outboxRetried: health.outbox.failed,
+        outboxOldestMs: this.outbox.pending().reduce((max, row) => Math.max(max, Math.max(0, Date.now() - row.createdAt)), 0),
+        outboxWarnAfterMs: Math.max(60000, this.config.outboxRetryIntervalMs * 2),
         inboxPending: health.inbox.pending,
       },
     }

@@ -102,8 +102,6 @@ function UsageHeatmap({ daily, metricText, today, summary }) {
             h('div', { key: 'week' + index, className: 'fgw-heatmap-week', role: 'row' }, ...week)))))),
     h('div', { className: 'fgw-heatmap-foot' },
       h('span', { className: 'fgw-heatmap-hint' }, '悬停或点按日期查看每日明细'),
-      pinned && h('button', { type: 'button', className: 'fgw-refresh fgw-heatmap-dismiss',
-        onClick: () => { setPinned(false); setTip(null) } }, '关闭日期详情'),
       h('div', { className: 'fgw-heatmap-legend' },
         h('span', null, '少'), ...[0, 1, 2, 3, 4].map(legendCell), h('span', null, '多'),
         h('span', { className: 'fgw-heatmap-legend-sep' }),
@@ -115,7 +113,8 @@ function UsageHeatmap({ daily, metricText, today, summary }) {
         return h(React.Fragment, null,
           h('div', { className: 'fgw-usage-inspector-head' },
             h('strong', null, day.date + ' · ' + usageWeekdayName(day.date)),
-            h('span', { className: 'fgw-usage-inspector-value' }, day.value === null ? '无历史覆盖' : wbCount(day.value) + ' ' + metricText)),
+            h('span', { className: 'fgw-usage-inspector-value' }, day.value === null ? '无历史覆盖' : wbCount(day.value) + ' ' + metricText),
+            pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin', onClick: () => { setPinned(false); setTip(null) } }, '清除选择')),
           h('div', { className: 'fgw-usage-inspector-meta' },
             h('span', null, '输入 / 输出 ' + wbValue(day.inputTokens) + ' / ' + wbValue(day.outputTokens)),
             h('span', null, '有用量任务 ' + wbCount(day.calls)),
@@ -280,8 +279,9 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
   const series = rows.map(row => row[kind])
   const known = series.filter(x => x !== null && Number.isFinite(x))
   const peak = Math.max(1, ...known)
-  const magnitude = 10 ** Math.floor(Math.log10(peak))
-  const tickStep = Math.max(1, Math.ceil(peak / magnitude) / 4 * magnitude)
+  const roughStep = peak / 4
+  const stepMagnitude = 10 ** Math.floor(Math.log10(Math.max(1, roughStep)))
+  const tickStep = Math.max(1, ([1, 2, 5, 10].find(n => n * stepMagnitude >= roughStep) || 10) * stepMagnitude)
   const max = tickStep * 4
   const y = n => bottom - n / max * (bottom - top)
   const x = index => left + (rows.length <= 1
@@ -299,10 +299,6 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
   if (run.length) segments.push(run)
   const ticks = [...new Set([0, 1, 2, 3, 4]
     .map(i => Math.round(i * (rows.length - 1) / 4)))]
-  const titleFor = (row, amount) => row.start +
-    (row.end !== row.start ? ' 至 ' + row.end : '') + ' · ' +
-    (amount === null ? '无历史覆盖' : wbCount(amount) + ' ' + unit) +
-    (row.partial ? ' · 部分覆盖' : '')
   const hasData = known.length > 0
   const currentIndex = Number.isInteger(focusedIndex) && focusedIndex >= 0 &&
     focusedIndex < rows.length ? focusedIndex : null
@@ -395,19 +391,19 @@ function UsageTrendChart({ title, value, unit, rows, kind, description, granular
             className: 'fgw-usage-hover-point', 'aria-hidden': true,
             pointerEvents: 'none' }),
         ...ticks.map(index => h('text', { key: 'tick-' + index,
-          x: x(index), y: bottom + 22, textAnchor: 'middle',
+          x: x(index), y: bottom + 22, textAnchor: index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle',
           className: 'fgw-usage-axis fgw-usage-x-axis' },
           rows[index]?.label || ''))))
       : h('div', { className: 'fgw-usage-chart-empty' }, '当前时间段尚无可绘制的历史数据'),
     h('div', { className: 'fgw-usage-chart-inspector fgw-usage-inspector-detail', role: 'status', 'aria-live': pinned ? 'polite' : 'off' },
       currentRow ? h(React.Fragment, null,
-        h('strong', null, currentRow.start +
-          (currentRow.end !== currentRow.start ? ' — ' + currentRow.end : '')),
-        h('span', null, currentValue === null ? '无历史记录' :
-          wbCount(currentValue) + ' ' + unit),
-        currentRow.partial && h('small', null, '部分数据未上报'),
-        pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin',
-          onClick: () => { setPinned(false); setFocusedIndex(null) } }, '清除选择'))
+        h('div', { className: 'fgw-usage-inspector-head' },
+          h('strong', null, currentRow.start + (currentRow.end !== currentRow.start ? ' — ' + currentRow.end : '')),
+          h('span', { className: 'fgw-usage-inspector-value' }, currentValue === null ? '无历史记录' : wbCount(currentValue) + ' ' + unit),
+          pinned && h('button', { type: 'button', className: 'fgw-usage-chart-unpin',
+            onClick: () => { setPinned(false); setFocusedIndex(null) } }, '清除选择')),
+        h('div', { className: 'fgw-usage-inspector-meta' },
+          currentRow.partial ? '部分数据未上报' : currentValue === null ? '历史未覆盖' : '已采集数据'))
         : h('span', { className: 'fgw-muted' }, '悬停查看 · 点按固定 · 方向键切换 · Esc 清除')),
     h('div', { className: 'fgw-usage-chart-foot' },
       h('span', null, '按' + ({ day: '日', week: '周', month: '月' }[granularity] || '日') +
@@ -569,11 +565,11 @@ function UsagePanel() {
           h(WbMetric, { title: '日均 Token', value: totals.averagePerDay === null ? '—' :
             wbCount(Math.round(totals.averagePerDay)), caption: '基于已覆盖日期' })),
         h('div', { className: 'fgw-usage-chart-grid' },
-          h(UsageTrendChart, { title: '有用量记录的任务',
+          h(UsageTrendChart, { key: 'calls:' + url, title: '有用量记录的任务',
             value: totals.calls, kind: 'calls', unit: '次',
             description: '包含用量记录的任务数 · 不等于模型请求次数',
             rows: chartData.rows, granularity: chartData.granularity }),
-          h(UsageTrendChart, { title: metricText + ' 趋势',
+          h(UsageTrendChart, { key: 'tokens:' + url, title: metricText + ' 趋势',
             value: totals.value, kind: 'tokens', unit: 'Token',
             description: '已知用量 · 缺失 usage 不补零',
             rows: chartData.rows, granularity: chartData.granularity })),

@@ -219,6 +219,9 @@ export async function readOpsSnapshot(dir, now = Date.now()) {
       activeTurns: get('activeTurns'), boundSessions: get('boundSessions'),
       pendingApprovals: get('pendingApprovals'), processed: get('processed'),
       errors: get('errors'), outboxPending: get('outboxPending'), inboxPending: get('inboxPending'),
+      ...(safeNum(doc.stats?.outboxRetried) !== undefined ? { outboxRetried: safeNum(doc.stats.outboxRetried) } : {}),
+      ...(safeNum(doc.stats?.outboxOldestMs) !== undefined ? { outboxOldestMs: safeNum(doc.stats.outboxOldestMs) } : {}),
+      ...(safeNum(doc.stats?.outboxWarnAfterMs) !== undefined ? { outboxWarnAfterMs: safeNum(doc.stats.outboxWarnAfterMs) } : {}),
     },
   }
 }
@@ -256,7 +259,9 @@ export function summarizeOps(events, snapshot) {
   const alerts = []
   if (snapshot?.stale) alerts.push({ type: 'warning', code: 'stale-snapshot', message: '监控数据已过期，请检查 Gateway 服务' })
   if (snapshot && snapshot.status !== 'ok') alerts.push({ type: 'warning', code: 'degraded', message: 'Gateway 健康状态异常' })
-  if (snapshot?.stats?.outboxPending > 0) alerts.push({ type: 'warning', code: 'outbox', message: '存在待投递消息，检查网络和 Outbox' })
+  if (!snapshot?.stale && snapshot?.stats?.outboxPending > 0 &&
+      (snapshot.stats.outboxRetried > 0 || snapshot.stats.outboxOldestMs >= Math.max(60000, snapshot.stats.outboxWarnAfterMs || 60000)))
+    alerts.push({ type: 'warning', code: 'outbox', message: '消息存在重试或较长积压，请检查网络与投递状态' })
   for (const [botId, value] of Object.entries(snapshot?.transport ?? {})) {
     if (value.state !== 'connected')
       alerts.push({ type: 'warning', code: 'transport', botId, message: '机器人连接未就绪' })

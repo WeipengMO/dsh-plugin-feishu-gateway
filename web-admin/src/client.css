@@ -1643,3 +1643,6 @@
 .fgw-session-modal-submit.is-danger{background:var(--destructive,#b53239);border-color:var(--destructive,#b53239);color:var(--destructive-foreground,#fff)}
 .fgw-brandmark{background:var(--primary);color:var(--primary-foreground);box-shadow:none}
 .fgw-avatar{color:var(--fgw-chart-accent);background:color-mix(in srgb,var(--fgw-chart-accent) 12%,transparent)}
+
+.fgw-usage-chart-inspector.fgw-usage-inspector-detail{min-height:76px;align-content:center}
+.fgw-ops-trace{min-width:100px}.fgw-ops-trace[open]{min-width:240px}.fgw-ops-trace summary{color:var(--foreground);cursor:pointer;font-size:12px}.fgw-ops-trace .fgw-ops-timeline{margin-top:8px;gap:6px}
