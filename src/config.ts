@@ -1,6 +1,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { resolveProxyUrl } from './util/proxy-url.js'
 import { DEFAULT_NO_PROXY, normalizeNoProxy } from './util/no-proxy.js'
+import { resolveTurnTimeZone } from './util/turn-time.js'
 import type {
   AgentRoute, BotCredentials, BotSpec, GatewayConfig, GroupRule, GroupSessionScope,
 } from './types.js'
@@ -46,6 +47,8 @@ export const Config: ConfigValidator = Schema.object({
   agentWorkspace: Schema.string().default('')
     .description('Dedicated Feishu Agent cwd. Empty chooses an isolated channel-only directory.'),
   agentPreset: Schema.string().description('Optional DSH agent preset name.'),
+  timeZone: Schema.string().default('')
+    .description('IANA time zone for Agent turns (e.g. Asia/Shanghai). Empty uses the Host time zone.'),
   agent: Schema.object({
     provider: Schema.string(),
     model: Schema.string(),
@@ -144,6 +147,7 @@ export function resolveConfig(input: Partial<GatewayConfig> | undefined): Gatewa
       { agentWorkspace: raw.agentWorkspace } : {}),
     ...(typeof raw.agentPreset === 'string' && raw.agentPreset.trim()
       ? { agentPreset: raw.agentPreset.trim() } : {}),
+    timeZone: resolveTurnTimeZone(typeof raw.timeZone === 'string' ? raw.timeZone : undefined),
     agent: normalizeAgentRoute(raw.agent),
     stateDir,
     dedupTtlMs: numberOr(raw.dedupTtlMs, 24 * 60 * 60 * 1000),
@@ -321,6 +325,7 @@ export function redactedConfigSummary(config: GatewayConfig): Record<string, unk
     workspace: config.workspace,
     agentWorkspace: config.agentWorkspace ?? '(auto: isolated Feishu agent workspace)',
     stateDir: config.stateDir,
+    timeZone: config.timeZone ?? resolveTurnTimeZone(),
     offline: config.offline,
     autoConnect: config.autoConnect,
     replyFormat: config.replyFormat,
