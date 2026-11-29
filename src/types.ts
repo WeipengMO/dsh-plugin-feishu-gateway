@@ -217,6 +217,8 @@ export interface GatewayConfig {
   /** Optional dedicated Feishu Agent cwd, separate from the normal DSH workspace. */
   readonly agentWorkspace?: string
   readonly agentPreset?: string
+  /** IANA time zone for relative dates in Agent turns; defaults to the Host zone. */
+  readonly timeZone?: string
   readonly agent?: AgentRoute
   /** Directory for the durable inbox / outbox / dedup / session map. */
   readonly stateDir: string
