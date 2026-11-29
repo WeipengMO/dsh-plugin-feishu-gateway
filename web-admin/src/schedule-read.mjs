@@ -208,7 +208,7 @@ export async function readScheduleModel(dir, now = Date.now()) {
   }
 }
 
-async function resultFiles(dir) {
+async function resultFiles(dir, id) {
   const control = path.join(dir, 'ops-control')
   const resultsDir = path.join(control, 'results')
   for (const part of [dir, control, resultsDir]) {
@@ -216,7 +216,7 @@ async function resultFiles(dir) {
     if (!stat) return []
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw Error('unsafe command results directory')
   }
-  const candidates = (await fs.readdir(resultsDir)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name))
+  const candidates = id ? [id + '.json'] : (await fs.readdir(resultsDir)).filter(name => /^[a-f0-9-]{36}\.json$/.test(name))
   const entries = await Promise.all(candidates.map(async name => {
     const st = await fs.lstat(path.join(resultsDir, name)).catch(() => null)
     return st?.isFile() && !st.isSymbolicLink() ? { name, mtime: st.mtimeMs } : null
@@ -242,6 +242,7 @@ async function resultFiles(dir) {
 }
 
 /** Recent `type:'schedule'` command outcomes only, with bounded detail. */
-export async function readScheduleResults(dir) {
-  return await resultFiles(dir)
+export async function readScheduleResults(dir, id) {
+  if (id !== undefined && (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id))) throw Object.assign(Error('invalid command id'), { status: 400 })
+  return await resultFiles(dir, id)
 }

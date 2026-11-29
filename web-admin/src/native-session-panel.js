@@ -3,6 +3,7 @@
 /* All dangerous Session actions use an in-page, keyboard-accessible modal. */
 function FeishuSessionModal({ dialog, busy, error, onCancel, onConfirm }) {
   const [ack,setAck] = React.useState(false)
+  React.useEffect(() => { setAck(false) }, [dialog])
   const panel = React.useRef(null)
   React.useEffect(()=>{
     const previous = document.activeElement
@@ -40,9 +41,11 @@ function FeishuSessionModal({ dialog, busy, error, onCancel, onConfirm }) {
       error&&h('p',{className:'fgw-caution',role:'alert'},error),
       h('div',{className:'fgw-session-modal-actions'},
         h('button',{type:'button',className:'fgw-refresh',disabled:busy,onClick:onCancel},'取消'),
-        h('button',{type:'button',className:'fgw-session-modal-submit'+(dialog.danger?' is-danger':''),
-          disabled:busy||(dialog.danger&&!ack),onClick:onConfirm},
-          busy?'处理中…':dialog.confirmLabel||'确认'))))
+        dialog.onRepreview && /confirmation expired/i.test(error || '') ?
+          h('button',{type:'button',className:'fga-button',disabled:busy,onClick:dialog.onRepreview},'重新预览') :
+          h('button',{type:'button',className:'fgw-session-modal-submit'+(dialog.danger?' is-danger':''),
+            disabled:busy||(dialog.danger&&!ack),onClick:onConfirm},
+            busy?'处理中…':dialog.confirmLabel||'确认'))))
 }
 function FeishuSessionCenter({ compaction, compactionStale = false }) {
   const [view,setView]=useState('history')
@@ -304,7 +307,9 @@ function FeishuNativeSessionLedger({ mode = 'history' }) {
         note:isDelete?
           '删除通过 @michengai/dsh-archive-manager 执行，可能同时清理子代理历史；不会删除飞书服务器已发送的消息。':
           '操作前会重新检查每条会话；状态发生变化时会跳过，不会强制中断任务。',
+        onRepreview:()=>{setDialog(null);void startNativeAction(action,rows)},
         onConfirm:async()=>{
+          if (Date.now() >= preview.expiresAt) throw Error('confirmation expired：请重新预览后确认操作')
           const {result}=await request('/sessions/native/batch/execute','POST',{token:preview.token})
           setSelected([])
           setNotice(verb+'完成：成功 '+result.succeeded+' 条，未处理 '+result.failed+' 条。'+

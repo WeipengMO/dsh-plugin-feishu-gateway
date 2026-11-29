@@ -232,10 +232,9 @@ function SchedulePanel({ state, onChanged, onDirtyChange }) {
       inFlight = true
       attempts += 1
       try {
-        const response = await request('/schedule/results')
+        const response = await request('/schedule/results?id=' + encodeURIComponent(pendingId))
         if (!active) return
         const list = Array.isArray(response.commands) ? response.commands : []
-        setResults(list)
         const hit = list.find(item => item.id === pendingId)
         if (hit) {
           setNotice(schedResultMessage(hit.state, hit.detail))

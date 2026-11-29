@@ -43,6 +43,7 @@ export interface GatewayDeps {
 export interface GatewayHealth {
   readonly status: 'ok' | 'degraded' | 'stopped'
   readonly transports: Record<string, TransportState>
+  readonly bots?: readonly { readonly id: string; readonly domain: 'feishu' | 'lark'; readonly enabled: boolean }[]
   readonly sessionBridge: { readonly available: boolean; readonly reason?: string }
   /** Non-sensitive network route chosen by the launcher preflight. */
   readonly network: { readonly proxySelected: string | null }
@@ -1641,6 +1642,7 @@ export class FeishuGateway {
     return {
       status: this.stopped ? 'stopped' : degraded ? 'degraded' : 'ok',
       transports: Object.fromEntries([...this.transports].map(([id, t]) => [id, t.state])),
+      bots: this.config.bots.map(({ id, domain, enabled }) => ({ id, domain, enabled })),
       sessionBridge: {
         available: this.bridge.available,
         ...(this.bridge.unavailableReason ? { reason: this.bridge.unavailableReason } : {}),

@@ -12,13 +12,19 @@ window.__ModuleLoader__.load({
       const headers = method === 'GET' ? {} : {
         'content-type': 'application/json', 'x-dsh-feishu-admin': '1'
       }
+      const controller = method === 'GET' && typeof AbortController === 'function' ? new AbortController() : null
+      const timer = controller ? setTimeout(() => controller.abort(), 15000) : null
       return fetch(API + endpoint, { method, headers, credentials: 'same-origin', cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {}),
         ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) })
         .then(async response => {
           const result = await response.json().catch(() => ({}))
           if (!response.ok || !result.ok) throw Error(result.error || ('HTTP ' + response.status))
           return result
-        })
+        }).catch(error => {
+          if (controller?.signal.aborted) throw Error('读取管理数据超时，请刷新重试')
+          throw error
+        }).finally(() => { if (timer !== null) clearTimeout(timer) })
     }
     // The form displays effective values, not necessarily explicit overrides.
     // Preserve original keys until the corresponding editable value changes.

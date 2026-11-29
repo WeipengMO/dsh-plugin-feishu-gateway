@@ -757,10 +757,13 @@ test('dashboard cards and settings stay centered as the DSH content column shrin
   assert.match(source, /fga-model-unsaved/)
 })
 
-test('UX regression: schedule retains form until Gateway accepts the command', () => {
+test('UX regression: schedule retains form until Gateway reports successful execution', () => {
   const schedule = readFileSync(path.join(root, 'src/schedule-panel.js'), 'utf8')
   assert.match(schedule, /return true\s*\} catch \(e\) \{\s*setError\(schedErrorText\(e\)\)\s*return false/)
-  assert.match(schedule, /void submit\(command\)\.then\(accepted => \{\s*if \(!accepted\) return/)
+  assert.match(schedule, /if \(pendingForm && hit\.state === 'completed'\) \{/)
+  assert.match(schedule, /void submit\(command\)/)
+  assert.match(schedule, /createIntent\.current\.ref/)
+  assert.match(schedule, /尚未确认执行结果，草稿已保留/)
   assert.match(schedule, /setFormOpen\(false\); setEditing\(null\); setForm\(schedDefaultForm\(\)\)/)
   assert.match(schedule, /fgw-sched-detail-actions/)
 })

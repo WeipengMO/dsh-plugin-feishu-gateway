@@ -7,10 +7,10 @@ function opsDate(ts) {
   return Number.isFinite(ts) ? new Date(ts).toLocaleString() : '—'
 }
 function OpsNote({ children }) { return h('p', { className: 'fgw-muted fgw-ops-note' }, children) }
-function OpsAction({ label, onClick, secondary = false }) {
+function OpsAction({ label, onClick, secondary = false, disabled = false }) {
   return h('button', { type: 'button', className: 'fgw-refresh' + (label.startsWith('刷新') ? ' fgw-refresh-action' : '') +
       (secondary ? '' : ' fgw-ops-cta'),
-    onClick }, label)
+    onClick, disabled }, label)
 }
 function OpsUnavailable({ title }) {
   return h(WbEmpty, { headline: title || '管理数据尚不可用',
@@ -80,7 +80,7 @@ function ApprovalCountdown({ expiresAt }) {
   return h('span', { className: 'fgw-muted' }, approvalCountdownText(remaining))
 }
 
-function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh }) {
+function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh, operatorPending = false }) {
   if (kind === 'sessions') return h(FeishuSessionCenter, {
     compaction: ops?.snapshot?.compaction, compactionStale: ops?.snapshot?.stale === true,
   })
@@ -112,7 +112,7 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
           { key: 'elapsedMs', title: '已用时', render: x => wbAge(x.elapsedMs) },
           { key: 'action', title: '操作',
             render: x => x.phase === 'running' ? h(OpsAction, { label: '请求取消',
-              onClick: () => onCommand('cancel-task', x.ref) }) : '正在收尾' },
+              disabled: operatorPending, onClick: () => onCommand('cancel-task', x.ref) }) : '正在收尾' },
         ] })),
     h(WbBlock, { title: '最近任务事件', aside: '仅记录状态，不保存聊天内容' },
       h(OpsTimeline, { events: events.filter(x => x.kind === 'task').slice(0, 30) })),
@@ -131,10 +131,12 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
           { key: 'delivery', title: '投递状态', render: x => h(WbState, { value: x.delivery || 'unknown' }) },
           { key: 'lastAt', title: '最后更新', render: x => opsDate(x.lastAt) },
           { key: 'elapsedMs', title: '任务耗时', render: x => x.elapsedMs === undefined ? '—' : wbAge(x.elapsedMs) },
+          { key: 'trace', title: '执行链路', render: x => h('details', { className: 'fgw-ops-trace' },
+            h('summary', null, '查看事件'), h(OpsTimeline, { events: events.filter(e => e.ref === x.ref).sort((a,b) => a.ts - b.ts) })) },
         ] })),
     h(OpsNote, null, '状态“结果待确认（uncertain）”表示执行情况尚未确定。为避免重复修改外部系统，不会自动重新执行 Agent。'),
     liveKnown && snapshot?.stats?.outboxPending > 0 && h(OpsAction, {
-      label: '重试发送待发消息', onClick: () => onCommand('retry-outbox'),
+      label: '重试发送待发消息', disabled: operatorPending, onClick: () => onCommand('retry-outbox'),
     }),
     h(OpsNote, null, '仅重新检查仍允许重试的消息，不会重新执行 Agent，也不会发送已永久失败的消息。'))
   // Token 用量趋势和历史贡献热图从独立的历史数据源加载。
@@ -150,6 +152,8 @@ function OpsPage({ kind, ops, approvals, onConfig, onCommand, onApprovalsRefresh
       h(OpsTable, { rows: ops.commands, columns: [
         { key: 'type', title: '操作' },
         { key: 'state', title: '执行结果', render: x => h(WbState, { value: x.state }) },
+        { key: 'ref', title: '关联引用', render: x => x.ref || x.id?.slice(0, 10) || '—' },
+        { key: 'detail', title: '结果说明', render: x => x.detail || '—' },
         { key: 'ts', title: '结束时间', render: x => opsDate(x.ts) },
       ] })),
     h(OpsAction, { label: '调整连接和重试配置', onClick: () => onConfig('settings') }))
