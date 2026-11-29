@@ -18,6 +18,7 @@ import type {
   WaitOptions,
 } from '../types.js'
 import { withTimeout } from '../util/retry.js'
+import { resolveTurnTimeZone, withTurnTimeContext } from '../util/turn-time.js'
 import { extractText } from './session-bridge.js'
 import { SessionTurnFailure } from './turn-failure.js'
 
@@ -172,6 +173,7 @@ export class DshSessionBridge implements SessionBridge {
   constructor(
     private readonly ctx: CordisLike,
     private readonly logger: GatewayLogger,
+    private readonly timeZone: string = resolveTurnTimeZone(),
   ) {
     const candidate = ctx.get('agents') as Partial<AgentRegistryLike> | undefined
     this.agents = candidate && typeof candidate.create === 'function' && typeof candidate.resume === 'function'
@@ -594,7 +596,8 @@ export class DshSessionBridge implements SessionBridge {
     if (!handle) throw new Error(`session ${sessionId} is not live`)
     if (signal.aborted) throw new Error('submit aborted')
     const submittedTurn = this.ensureTurn(sessionId)
-    handle.agent.followup(await makeUserMessage(text))
+    // Only augment the native Agent input; keep the original Feishu inbox text unchanged.
+    handle.agent.followup(await makeUserMessage(withTurnTimeContext(text, this.timeZone)))
 
     // Secondary completion signal. `turn/end` is the authoritative boundary,
     // but a profile whose scope-filtered event delivery skips our root listener
