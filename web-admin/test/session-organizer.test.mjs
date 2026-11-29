@@ -462,6 +462,15 @@ test('archive-manager is optional: only its complete workspaceRegistry API enabl
   assert.equal(archiveManagerDeleteAvailable(registry), false)
   registry.deleteArchivedSessions = async () => ({ deletedSessionIds: [] })
   assert.equal(archiveManagerDeleteAvailable(registry), true)
+  assert.equal(createArchiveManagerDeleter(registry, f.native.persistence), null,
+    'missing live Session service must not enable irreversible deletion')
+  assert.equal(createArchiveManagerDeleter(registry, f.native.persistence, {}), null)
+  const unavailable = await sessionOrganizationInventory(f.stateDir,
+    { ...f.native, deleter: createArchiveManagerDeleter(registry, f.native.persistence) },
+    { status: 'archived' })
+  assert.equal(unavailable.canDelete, false)
+  await assert.rejects(previewNativePermanentDelete(f.stateDir,
+    { ...f.native, deleter: null }, unavailable.items[0].sessionRef), { status: 501 })
 
   const deletionCalls = []
   registry.archivedSessionMetadata = async () => ({

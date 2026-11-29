@@ -66,7 +66,7 @@ git push origin main
 - 勾选 **Set as a pre-release**
 - 填写变更说明，点击 **Publish release**
 
-创建 Draft 但未 Publish 不触发自动发布。**仅 `git push origin v0.1.0-beta.3` 不触发**。Release 标签必须指向当时最新的 `main` 提交，且两个 package.json 都是 `0.1.0-beta.2`。
+创建 Draft 但未 Publish 不触发自动发布。**仅 `git push origin v0.1.0-beta.3` 不触发**。Release 标签必须指向当时最新的 `main` 提交，且两个 package.json 都是 `0.1.0-beta.3`。
 
 ### 3. 查看发布状态
 

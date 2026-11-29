@@ -56,6 +56,16 @@ describe('withRetry', () => {
     expect(calls).toBe(1)
   })
 
+  it('preserves structured SDK rejections for downstream retry classification', async () => {
+    const failure = { feishuCode: 230035, message: 'permission denied' }
+    let calls = 0
+    const result = withRetry(async () => { calls += 1; throw failure },
+      { retries: 3, baseDelayMs: 1 })
+    await expect(result).rejects.toBe(failure)
+    expect(calls).toBe(1)
+    expect(isRetryable(failure)).toBe(false)
+  })
+
   it('respects an already-aborted signal', async () => {
     const controller = new AbortController()
     controller.abort()

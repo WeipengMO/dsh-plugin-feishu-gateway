@@ -113,6 +113,24 @@ describe('DurableOutbox', () => {
 })
 
 describe('permanent send errors', () => {
+  it('parks a structured SDK rejection across drains and restart', async () => {
+    const { transport, make } = await fixture()
+    const outbox = make()
+    await outbox.open()
+    let calls = 0
+    transport.sendText = async () => {
+      calls += 1
+      throw { feishuCode: 230035, message: 'permission denied' }
+    }
+    expect(await outbox.send('default', { replyToMessageId: 'om_bad', text: 'hi' }, 'sdk-bad')).toBe(false)
+    expect(outbox.pending()[0]?.permanentFailure).toBe(true)
+    await outbox.drain()
+    const restarted = make()
+    await restarted.open()
+    await restarted.drain()
+    expect(calls).toBe(1)
+  })
+
   it('parks a non-retryable response instead of continually re-sending it', async () => {
     const { dir, transport, make } = await fixture()
     const outbox = make()
