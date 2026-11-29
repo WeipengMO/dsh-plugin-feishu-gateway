@@ -30,6 +30,29 @@ pnpm run e2e:feishu
 
 脚本会按实际环境检查所需配置；未提供凭据或真实 Host 时应明确报告阻塞，不能标记通过。
 
+### 隔离环境与浏览器回归（无需真实飞书凭据）
+
+```bash
+# 一次性起两个隔离 Profile：Gateway（离线传输 + mock LLM）与 Web Admin
+node scripts/acceptance/env.mjs start --root /tmp/beta3-env
+node scripts/acceptance/env.mjs url --root /tmp/beta3-env   # 带 token 的 Web URL
+
+# 真实 Host 生命周期：安装、启动、停止、重启、状态不丢、Admin 掉线恢复
+node scripts/acceptance/lifecycle.mjs --root /tmp/beta3-life --web-port 3299 --daemon-port 18391
+
+# 升级 / 回滚演练（需要上一版与候选版的 tgz 目录）
+node scripts/acceptance/upgrade.mjs --from-dir /tmp/beta2/dist --to-dir /tmp/beta3/dist \
+  --root /tmp/beta3-upgrade --seed-home /tmp/e2e-h1-XXXX
+
+# Web Admin 浏览器回归（本机 Chrome + CDP，无 Playwright 依赖）
+DSH_ADMIN_BROWSER=1 DSH_ADMIN_WEB_URL="$(node scripts/acceptance/env.mjs url --root /tmp/beta3-env)" \
+  node --test tests/browser/admin-ui.test.mjs
+```
+
+`env.mjs` 生成的 `cordis.patch.yml` 会显式把 Admin 的 `stateDir`/`healthPort` 指向隔离目录；**不要**在缺少该覆盖时启动隔离 Web，否则 Admin 会回落到 `~/.dsh/feishu-channel-state`。浏览器回归默认跳过（`DSH_ADMIN_BROWSER=1` 才启用），因此不会在无 Host 的 CI 里伪装成通过。
+
+MOCK-LLM 适配器（`scripts/real-runtime/mock-llm-core.mjs`）会剥离 DSH 注入在**同一条** user 消息前的 `<system-reminder>` 块再取人类文本；`SLOW_MARKER` 用于超过 `replyTimeoutMs` 下限（5 秒）的超时场景。
+
 ## 最低真实验收清单
 
 | 场景 | 期望 |

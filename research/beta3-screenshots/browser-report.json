@@ -1,0 +1,1011 @@
+{
+  "startedAt": "2026-11-29T07:46:13.286Z",
+  "webUrlHost": "127.0.0.1:3099",
+  "pages": {
+    "overview": {
+      "label": "总览",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.34512932553227,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1285
+      },
+      "issues": 0
+    },
+    "sessions": {
+      "label": "会话管理",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.27390944991333,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1378
+      },
+      "issues": 0
+    },
+    "conversations": {
+      "label": "任务与消息",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.6455481171536,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1225
+      },
+      "issues": 0
+    },
+    "automation": {
+      "label": "定时任务",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.8997632768742,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1091
+      },
+      "issues": 0
+    },
+    "channels": {
+      "label": "接入与权限",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 250.71346842045992,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1555
+      },
+      "issues": 0
+    },
+    "agent-profile": {
+      "label": "Agent 档案",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 250.39416174796733,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1689
+      },
+      "issues": 0
+    },
+    "skills": {
+      "label": "Skills 技能",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.0488708301358,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1448
+      },
+      "issues": 0
+    },
+    "external-tools": {
+      "label": "MCP / 外部工具",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.4743613683348,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1217
+      },
+      "issues": 0
+    },
+    "analytics": {
+      "label": "用量与审计",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fgw-heatmap-month",
+            "sw": 61,
+            "cw": 12
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fgw-heatmap-month",
+            "sw": 24,
+            "cw": 12
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fgw-heatmap-month",
+            "sw": 56,
+            "cw": 12
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fgw-heatmap-month",
+            "sw": 18,
+            "cw": 12
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 250.2335578649163,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1325
+      },
+      "issues": 0
+    },
+    "operations": {
+      "label": "运维与诊断",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 251.8437245066394,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1285
+      },
+      "issues": 0
+    },
+    "advanced": {
+      "label": "模型与连接",
+      "overflow": {
+        "docScrollWidth": 1440,
+        "docClientWidth": 1440,
+        "bodyScrollWidth": 1440,
+        "bodyClientWidth": 1440,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 1440,
+        "height": 960,
+        "meanLuma": 249.41377203153678,
+        "minLuma": 15.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 1631
+      },
+      "issues": 0
+    },
+    "mobile-总览": {
+      "overflow": {
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "bodyClientWidth": 390,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 780,
+        "height": 1688,
+        "meanLuma": 250.8733026687191,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 212
+      },
+      "issues": 0
+    },
+    "mobile-会话管理": {
+      "overflow": {
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "bodyClientWidth": 390,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 780,
+        "height": 1688,
+        "meanLuma": 249.14659689390078,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 159
+      },
+      "issues": 0
+    },
+    "mobile-定时任务": {
+      "overflow": {
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "bodyClientWidth": 390,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 780,
+        "height": 1688,
+        "meanLuma": 251.09896262911602,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 696
+      },
+      "issues": 0
+    },
+    "mobile-模型与连接": {
+      "overflow": {
+        "docScrollWidth": 390,
+        "docClientWidth": 390,
+        "bodyScrollWidth": 390,
+        "bodyClientWidth": 390,
+        "horizontalOverflow": false,
+        "overflowing": [
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_scrollRegion",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "hHd-Xa_regionArea",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_root",
+            "sw": 270,
+            "cw": 264
+          },
+          {
+            "tag": "DIV",
+            "cls": "bhn1Oq_search",
+            "sw": 32,
+            "cw": 28
+          }
+        ]
+      },
+      "stats": {
+        "width": 780,
+        "height": 1688,
+        "meanLuma": 246.7034990078667,
+        "minLuma": 16.863599999999998,
+        "maxLuma": 254.99999999999997,
+        "distinctColors": 136
+      },
+      "issues": 0
+    }
+  },
+  "interactions": {
+    "mounted": true,
+    "scheduleDialog": {
+      "opened": false,
+      "text": ""
+    },
+    "modelPicker": {
+      "picker": "Mock Test Model · test-route",
+      "options": [
+        "Mock Test Model\ntest-route · test-route/mock-model\n✓"
+      ]
+    },
+    "usageCharts": 17,
+    "usageTooltip": {
+      "tooltip": true,
+      "text": ""
+    }
+  },
+  "shots": [
+    {
+      "name": "light-desktop-overview",
+      "file": "../../beta3-env/shots/light-desktop-overview.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.34512932553227,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1285
+    },
+    {
+      "name": "light-desktop-sessions",
+      "file": "../../beta3-env/shots/light-desktop-sessions.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.27390944991333,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1378
+    },
+    {
+      "name": "light-desktop-conversations",
+      "file": "../../beta3-env/shots/light-desktop-conversations.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.6455481171536,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1225
+    },
+    {
+      "name": "light-desktop-conversations-实时任务",
+      "file": "../../beta3-env/shots/light-desktop-conversations-实时任务.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.6455481171536,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1225
+    },
+    {
+      "name": "light-desktop-conversations-消息投递",
+      "file": "../../beta3-env/shots/light-desktop-conversations-消息投递.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.58319647768766,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1217
+    },
+    {
+      "name": "light-desktop-automation",
+      "file": "../../beta3-env/shots/light-desktop-automation.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.8997632768742,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1091
+    },
+    {
+      "name": "light-desktop-channels",
+      "file": "../../beta3-env/shots/light-desktop-channels.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.71346842045992,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1555
+    },
+    {
+      "name": "light-desktop-channels-机器人",
+      "file": "../../beta3-env/shots/light-desktop-channels-机器人.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.71346842045992,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1555
+    },
+    {
+      "name": "light-desktop-channels-群聊管理",
+      "file": "../../beta3-env/shots/light-desktop-channels-群聊管理.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.6453570824702,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1531
+    },
+    {
+      "name": "light-desktop-channels-安全与权限",
+      "file": "../../beta3-env/shots/light-desktop-channels-安全与权限.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.26896231396512,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1696
+    },
+    {
+      "name": "light-desktop-agent-profile",
+      "file": "../../beta3-env/shots/light-desktop-agent-profile.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.39416174796733,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1689
+    },
+    {
+      "name": "light-desktop-skills",
+      "file": "../../beta3-env/shots/light-desktop-skills.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.0488708301358,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1448
+    },
+    {
+      "name": "light-desktop-external-tools",
+      "file": "../../beta3-env/shots/light-desktop-external-tools.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.4743613683348,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1217
+    },
+    {
+      "name": "light-desktop-analytics",
+      "file": "../../beta3-env/shots/light-desktop-analytics.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.2335578649163,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1325
+    },
+    {
+      "name": "light-desktop-analytics-Token 用量",
+      "file": "../../beta3-env/shots/light-desktop-analytics-Token 用量.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.2335578649163,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1325
+    },
+    {
+      "name": "light-desktop-analytics-审批审计",
+      "file": "../../beta3-env/shots/light-desktop-analytics-审批审计.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 250.6320746542125,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1258
+    },
+    {
+      "name": "light-desktop-operations",
+      "file": "../../beta3-env/shots/light-desktop-operations.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.8437245066394,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1285
+    },
+    {
+      "name": "light-desktop-operations-告警中心",
+      "file": "../../beta3-env/shots/light-desktop-operations-告警中心.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.8437245066394,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1285
+    },
+    {
+      "name": "light-desktop-operations-连接与日志",
+      "file": "../../beta3-env/shots/light-desktop-operations-连接与日志.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.07329315421197,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1519
+    },
+    {
+      "name": "light-desktop-advanced",
+      "file": "../../beta3-env/shots/light-desktop-advanced.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 249.41377203153678,
+      "minLuma": 15.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1631
+    },
+    {
+      "name": "theme-light-overview",
+      "file": "../../beta3-env/shots/theme-light-overview.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 251.34522855643507,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1285
+    },
+    {
+      "name": "theme-dark-overview",
+      "file": "../../beta3-env/shots/theme-dark-overview.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 25.40284555201488,
+      "minLuma": 21.144399999999997,
+      "maxLuma": 249.85959999999997,
+      "distinctColors": 1547
+    },
+    {
+      "name": "dark-desktop-会话管理",
+      "file": "../../beta3-env/shots/dark-desktop-会话管理.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 25.527894189165576,
+      "minLuma": 20.144399999999997,
+      "maxLuma": 249.85959999999997,
+      "distinctColors": 1604
+    },
+    {
+      "name": "dark-desktop-用量与审计",
+      "file": "../../beta3-env/shots/dark-desktop-用量与审计.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 26.064038979118276,
+      "minLuma": 20.144399999999997,
+      "maxLuma": 249.85959999999997,
+      "distinctColors": 1512
+    },
+    {
+      "name": "dark-desktop-模型与连接",
+      "file": "../../beta3-env/shots/dark-desktop-模型与连接.png",
+      "width": 1440,
+      "height": 960,
+      "meanLuma": 35.795105545102544,
+      "minLuma": 20.144399999999997,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 1871
+    },
+    {
+      "name": "mobile-总览",
+      "file": "../../beta3-env/shots/mobile-总览.png",
+      "width": 780,
+      "height": 1688,
+      "meanLuma": 250.8733026687191,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 212
+    },
+    {
+      "name": "mobile-会话管理",
+      "file": "../../beta3-env/shots/mobile-会话管理.png",
+      "width": 780,
+      "height": 1688,
+      "meanLuma": 249.14659689390078,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 159
+    },
+    {
+      "name": "mobile-定时任务",
+      "file": "../../beta3-env/shots/mobile-定时任务.png",
+      "width": 780,
+      "height": 1688,
+      "meanLuma": 251.09896262911602,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 696
+    },
+    {
+      "name": "mobile-模型与连接",
+      "file": "../../beta3-env/shots/mobile-模型与连接.png",
+      "width": 780,
+      "height": 1688,
+      "meanLuma": 246.7034990078667,
+      "minLuma": 16.863599999999998,
+      "maxLuma": 254.99999999999997,
+      "distinctColors": 136
+    }
+  ]
+}
