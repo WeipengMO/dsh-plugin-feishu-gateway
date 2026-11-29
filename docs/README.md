@@ -41,7 +41,7 @@
 
 - **自动永久删除与按期限物理清理**：尚未支持；手动永久删除只有在 DSH 安全删除服务可用时才开放，[Issue #37](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/issues/37)。
 - 媒体双向传输等仍需按相应 GitHub Issue 与当前源码确认。
-- beta.3 的隔离环境验收与未覆盖场景见 [发布前验收报告](../research/BETA3-PRERELEASE-REPORT.md)；**通过 CI 不等于已经发布或实机验收**。
+- beta.3 的隔离环境验收与未覆盖场景见 [发布前验收报告](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/blob/main/research/BETA3-PRERELEASE-REPORT.md)；**通过 CI 不等于已经发布或实机验收**。
 
 ## 维护约定
 

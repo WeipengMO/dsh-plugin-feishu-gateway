@@ -41,7 +41,7 @@
 
 - `GET /sessions/ledger?status=current`：正常对话。
 - `GET /sessions/ledger?status=archived`：已归档且不在回收站的历史。
-- `GET /sessions/ledger?status=trash`：独立回收站。
+- `GET /sessions/ledger?status=trashed`：独立回收站。
 - `POST /sessions/native/archive`、`POST /sessions/native/restore`：侧栏归档与恢复。
 - `POST /sessions/native/delete/preview`、`POST /sessions/native/delete`：安全永久删除预览与一次性提交。
 - `GET /sessions/retention`、`PUT /sessions/retention/settings`：90 天自动归档设置；自动永久删除仍不启用。

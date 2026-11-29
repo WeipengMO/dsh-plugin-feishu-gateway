@@ -59,7 +59,7 @@ dsh --profile web --dump-config
 
 #### 从 GitHub Release 安装（可选）
 
-如果你更愿意下载安装包，可从 [GitHub Releases](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/releases) 选择对应测试版，下载 Gateway、Admin 的 `.tgz` 和 `SHA256SUMS`，放在 DSH 主机同一个目录。以下以 `0.1.0-beta.3` 为例：
+如果你更愿意下载安装包，可从 [GitHub Releases](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/releases) 选择对应测试版，下载 Gateway、Admin 的 `.tgz` 和 `SHA256SUMS`，放在 DSH 主机同一个目录。以下以 `0.1.0-beta.3` 为例（发布后可下载）：
 
 ```bash
 cd /path/to/downloads
@@ -124,6 +124,8 @@ pnpm run release:check
 
 ![DSH 飞书 Gateway 设置页（Chrome 渲染，演示数据）](docs/screenshots/gateway-settings.png)
 
+新版界面隔离环境验收截图与测试边界见 [beta.3 浏览器回归记录](https://github.com/WeipengMO/dsh-plugin-feishu-gateway/tree/main/research/beta3-screenshots)。
+
 ## 管理界面怎么用
 
 在 DSH Web 左侧打开 **飞书管理**；凭据设置位于 DSH 设置中的 **飞书 Gateway**：
@@ -146,9 +148,6 @@ pnpm run release:check
 Skills 仅在飞书 Agent 的独立工作区生效，默认停用，不支持自动下载安装脚本；详细规则和验收步骤见 [飞书专属 Skills](docs/FEISHU-SKILLS.md)。
 
 飞书聊天内可使用 `/help`、`/status`、`/new`、`/cancel`、`/models`、`/context`、`/compact` 等命令。模型目录以 **Gateway 所在 DSH Profile** 为准，详见 [飞书命令与模型](docs/FEISHU-CHANNEL.md)。
-
-
-> **可选增强**：永久删除已归档 DSH 对话需要在 **`web` Profile** 安装并启用 `@michengai/dsh-archive-manager`。没安装时「删除」按钮为灰色，归档、恢复和飞书消息功能不受影响。具体步骤见 [会话管理指南](docs/SESSION-CENTER-UX.md)。
 
 ## 自动上下文压缩
 
