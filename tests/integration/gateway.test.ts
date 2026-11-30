@@ -87,6 +87,25 @@ describe('Gateway end-to-end pipeline (all transports mocked)', () => {
     await gateway.stop()
   })
 
+  it('auto-compacts a chat Session before the next turn once its prompt exceeds budget', async () => {
+    const { gateway, transport, bridge } = await harness({ autoCompactTokens: 1_000 }, 'ok')
+    await transport.emitMessage(alice({ messageId: 'om_first' }))
+    await gateway.whenIdle()
+    const sessionId = bridge.prompts[0]!.sessionId
+    expect(bridge.manualCompactions).toEqual([])
+
+    bridge.contextBySession.set(sessionId, 5_000)
+    await transport.emitMessage(alice({ messageId: 'om_second' }))
+    await gateway.whenIdle()
+    expect(bridge.manualCompactions).toEqual([sessionId])
+
+    // Cooldown: an immediately oversized turn must not compact again.
+    await transport.emitMessage(alice({ messageId: 'om_third' }))
+    await gateway.whenIdle()
+    expect(bridge.manualCompactions).toEqual([sessionId])
+    await gateway.stop()
+  })
+
   it('records the authoritative chat type for oc_-prefixed p2p chats', async () => {
     const { gateway, transport, stateDir } = await harness({}, 'ok')
     const chatId = 'oc_0ab1e947d08b9bd60b0efdd6ded1d5a5'

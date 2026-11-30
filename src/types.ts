@@ -229,6 +229,10 @@ export interface GatewayConfig {
   readonly replyTimeoutMs: number
   /** Absolute per-turn deadline, regardless of continued progress. */
   readonly maxReplyDurationMs: number
+  /** Auto-compact a chat Session once its observed prompt exceeds this (0 disables). */
+  readonly autoCompactTokens: number
+  /** Rotate a scheduled task onto a fresh Session once its prompt exceeds this (0 disables). */
+  readonly scheduleSessionMaxTokens: number
   readonly networkProxy: NetworkProxyConfig
   /** Default plain text; opt-in rich Markdown for AI answers. */
   readonly replyFormat: 'text' | 'markdown'
@@ -417,6 +421,8 @@ export interface SessionBridge {
   compactionStatus?(sessionId?: string): SessionCompactionStatus
   /** Manual maintenance via ctx.compaction.compactNow; never inject a summary as chat text. */
   compactNow?(sessionId: string, signal: AbortSignal): Promise<SessionCompactionResult>
+  /** Latest provider-reported prompt size (uncached input + cache read) for one Session. */
+  contextTokens?(sessionId: string): number | undefined
   /** Queue one user turn on a live Session. */
   submit(sessionId: string, text: string, signal: AbortSignal): Promise<void>
   /** Wait for the turn to settle and collect the assistant's reply text. */

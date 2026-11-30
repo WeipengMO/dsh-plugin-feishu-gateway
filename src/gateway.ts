@@ -33,6 +33,11 @@ import { resolveConfig } from './config.js'
 import { processOperatorCommands, type OperatorCommand, type OperatorResult } from './ops/commands.js'
 import { ScheduleManager, type FeishuDeliveryInput, type ScheduleCommand } from './schedule/index.js'
 
+/** Auto-compaction runs at most once per Session per this window. */
+const AUTO_COMPACT_COOLDOWN_MS = 10 * 60_000
+/** Compaction is maintenance, not the user's turn: cap it so a slow model cannot stall a reply. */
+const AUTO_COMPACT_TIMEOUT_MS = 120_000
+
 export interface GatewayDeps {
   readonly config: GatewayConfig
   readonly logger: GatewayLogger
@@ -128,6 +133,8 @@ export class FeishuGateway {
   /** Reserved Gateway-owned Sessions for scheduled tasks, by command clientRef. */
   private readonly taskSessions = new Map<string, string>()
   private readonly restoredTaskSessions = new Set<string>()
+  /** Last auto-compaction attempt per Session (cooldown guard). */
+  private readonly autoCompactedAt = new Map<string, number>()
   private readonly ops: OpsTelemetry
   private readonly isolatedWorkspace: string
   private readonly transportStats = new Map<string, { reconnects: number; failures: number; lastConnectedAt?: number; lastDisconnectedAt?: number }>()
@@ -206,6 +213,8 @@ export class FeishuGateway {
       isStopped: () => this.stopped,
       ensureTaskSession: (clientRef, title) => this.ensureTaskSession(clientRef, title),
       releaseTaskSession: (sessionId) => this.releaseTaskSession(sessionId),
+      rotateTaskSession: (sessionId, title) => this.rotateTaskSession(sessionId, title),
+      shouldRotateTaskSession: (sessionId) => this.shouldRotateTaskSession(sessionId),
       validateFeishuTarget: (target) => this.validateScheduleTarget(target),
       recordUsage: (value) => this.ops.recordUsage(value),
       sendFeishu: (botId, target, idempotencyKey) => this.outbox.send(botId, {
@@ -860,6 +869,10 @@ export class FeishuGateway {
       this.audit({ kind: 'task', state: 'session-ready', botId: record.botId,
         ref: record.messageId, session: sessionId })
       if (signal.aborted) throw new Error('turn aborted before submit')
+      // Keep a long-lived chat Session bounded: providers re-bill the whole
+      // prompt as new input once their cache expires, and every tool step
+      // replays it. Maintenance only; a failure never blocks the reply.
+      await this.maybeAutoCompact(sessionId, signal)
       attempted = true
       // Ordered fallback chain: never replay after tools ran, and attempt each
       // configured route at most once. Legacy single-fallback is one-item chain.
@@ -1108,6 +1121,68 @@ export class FeishuGateway {
     this.restoredTaskSessions.add(sessionId)
     this.logger.info('reserved native session %s for scheduled task %s', sessionId, clientRef)
     return sessionId
+  }
+
+  /**
+   * Create a replacement Session for a scheduled task whose history grew past
+   * the configured budget. A scheduled run is one-shot, so replaying days of
+   * old reports as fresh input is pure waste. The caller re-points the native
+   * task target and the delivery map before retiring the old Session.
+   */
+  private async rotateTaskSession(oldSessionId: string, title?: string): Promise<string> {
+    const marker = '-session-'
+    const at = oldSessionId.lastIndexOf(marker)
+    const prefix = at > 0 ? oldSessionId.slice(0, at) : sessionIdFor('schedule', 'rotated')
+    const sessionId = `${prefix}${marker}${newId('session')}`
+    await this.bridge.create(sessionId, this.isolatedWorkspace, this.config.agent, this.config.agentPreset)
+    await this.setNativeTitle(sessionId, '飞书定时·' + (title?.trim() || oldSessionId.slice(-8)))
+    for (const [ref, id] of this.taskSessions) {
+      if (id === oldSessionId) this.taskSessions.set(ref, sessionId)
+    }
+    this.restoredTaskSessions.add(sessionId)
+    this.logger.info('rotated scheduled task session %s -> %s', oldSessionId, sessionId)
+    return sessionId
+  }
+
+  /** True when a scheduled task should move onto a fresh Session before its next run. */
+  private shouldRotateTaskSession(sessionId: string): boolean {
+    const threshold = this.config.scheduleSessionMaxTokens
+    if (!Number.isFinite(threshold) || threshold <= 0) return false
+    const context = this.bridge.contextTokens?.(sessionId)
+    return typeof context === 'number' && context >= threshold
+  }
+
+  /**
+   * Compress a chat Session before its next turn once its prompt exceeds the
+   * configured budget. Cooldown-bounded so a failed or ineffective pass cannot
+   * retry on every message; DSH owns the actual compression and its lock.
+   */
+  private async maybeAutoCompact(sessionId: string, signal: AbortSignal): Promise<void> {
+    const threshold = this.config.autoCompactTokens
+    if (!Number.isFinite(threshold) || threshold <= 0 || !this.bridge.compactNow) return
+    const context = this.bridge.contextTokens?.(sessionId)
+    if (typeof context !== 'number' || context < threshold) return
+    const now = Date.now()
+    if (now - (this.autoCompactedAt.get(sessionId) ?? 0) < AUTO_COMPACT_COOLDOWN_MS) return
+    this.autoCompactedAt.set(sessionId, now)
+    if (this.autoCompactedAt.size > 500) {
+      for (const id of [...this.autoCompactedAt.keys()].slice(0, 250)) this.autoCompactedAt.delete(id)
+    }
+    try {
+      const result = await withTimeout(
+        this.bridge.compactNow(sessionId, signal), AUTO_COMPACT_TIMEOUT_MS, signal)
+      if (result.timedOut) {
+        this.logger.warn('auto compaction timed out for session %s; keeping the current context', sessionId)
+        return
+      }
+      this.logger.info('auto-compacted session %s: %s%s', sessionId, result.value.outcome,
+        typeof result.value.shadowedTokens === 'number'
+          ? ` (${result.value.shadowedItems ?? 0} items, ~${result.value.shadowedTokens} tokens shadowed)`
+          : '')
+    } catch (error) {
+      this.logger.warn('auto compaction skipped for session %s: %s', sessionId,
+        error instanceof Error ? error.name : 'unknown')
+    }
   }
 
   /** Retire a task Session after its native task is deleted (best effort). */

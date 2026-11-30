@@ -54,6 +54,10 @@ export interface ScheduleManagerHooks {
   readonly ensureTaskSession: (clientRef: string, title?: string) => Promise<string>
   /** Retire a task Session after deletion (best effort). */
   readonly releaseTaskSession: (sessionId: string) => Promise<void>
+  /** Create a replacement Session for a task whose history grew past budget. */
+  readonly rotateTaskSession?: (sessionId: string, title?: string) => Promise<string>
+  /** True when that Session's observed prompt exceeds the rotate threshold. */
+  readonly shouldRotateTaskSession?: (sessionId: string) => boolean
   /** Re-check the current allowlist/group policy for a Feishu target. */
   readonly validateFeishuTarget: (target: FeishuDeliveryInput) =>
     Promise<{ ok: true } | { ok: false; reason: string }>
@@ -937,6 +941,48 @@ export class ScheduleManager {
       dedupe: [...state.dedupe, messageId].slice(-MAX_DEDUPE),
       notices: state.notices,
     }))
+    await this.maybeRotateTaskSession(taskId, turn.sessionId)
+  }
+
+  /**
+   * Scheduled tasks are one-shot scripts, so replaying days of stale reports as
+   * fresh input is pure waste. Once the Session surface exceeds the configured
+   * budget, move the native target to a fresh Session. Only runs after a turn
+   * settled; any failure keeps the existing target for the next attempt.
+   */
+  private async maybeRotateTaskSession(taskId: string, sessionId: unknown): Promise<void> {
+    if (typeof sessionId !== 'string' || !sessionId) return
+    const rotate = this.hooks.rotateTaskSession
+    const shouldRotate = this.hooks.shouldRotateTaskSession
+    const port = this.port
+    if (!rotate || !shouldRotate || !port) return
+    try {
+      if (!shouldRotate(sessionId)) return
+      const viewed = await port.view({ id: taskId })
+      const title = !isScheduleNativeError(viewed) && !('code' in viewed) ? viewed.title : undefined
+      const next = await rotate(sessionId, title)
+      const result = await port.edit({
+        id: taskId,
+        action: 'update',
+        patch: { target: { kind: 'session', sessionId: next } },
+      })
+      if (isScheduleNativeError(result) || 'code' in result) {
+        await this.hooks.releaseTaskSession(next)
+        this.log('warn', 'scheduled session rotation rejected; keeping the existing target')
+        return
+      }
+      await this.deliveryStore.update((state) => ({
+        ...state,
+        sessions: { ...state.sessions, [taskId]: next },
+      }))
+      this.taskSessionIds.add(next)
+      this.taskSessionIds.delete(sessionId)
+      await this.hooks.releaseTaskSession(sessionId)
+      this.log('info', 'rotated scheduled task onto a fresh session')
+    } catch (cause) {
+      void cause
+      this.log('warn', 'scheduled session rotation failed; keeping the existing target')
+    }
   }
 
   private notifyAllows(notify: DeliveryConfig['notify'], status: ObservedScheduleTurn['status']): boolean {

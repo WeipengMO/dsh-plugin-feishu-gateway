@@ -132,9 +132,13 @@ function statsFooter(stats: CardCompletionStats | undefined): string {
   if (safeModel) parts.push('模型：' + safeModel)
   const usage = stats.usage
   if (usage) {
-    const total = usage.inputTokens + usage.outputTokens +
-      (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
-    parts.push('Token 用量：' + total.toLocaleString('en-US'))
+    // Cache reads dominate a multi-step turn, so never present their sum as if
+    // it were one request. Show new input, cache reuse and output separately.
+    const cache = (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0)
+    const fields = ['新增 ' + usage.inputTokens.toLocaleString('en-US')]
+    if (cache > 0) fields.push('缓存 ' + cache.toLocaleString('en-US'))
+    fields.push('输出 ' + usage.outputTokens.toLocaleString('en-US'))
+    parts.push('Token：' + fields.join(' · '))
     // The model does not report "tokens per second" as a standalone metric.
     // Derive the average only when DSH observed the model stream duration;
     // never substitute whole-turn time (which includes tools/approval).

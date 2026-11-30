@@ -36,7 +36,7 @@ describe('CardKit single-message progress lifecycle', () => {
       const footer = String(body.elements.at(-1)?.content)
       expect(footer.split('  \n')).toEqual([
         "<font color='grey'>模型：magpie/group-deepseek</font>",
-        "<font color='grey'>Token 用量：175</font>",
+        "<font color='grey'>Token：新增 100 · 缓存 25 · 输出 50</font>",
         "<font color='grey'>速度：25.0 tok/s</font>",
         "<font color='grey'>用时：4.2s</font>",
       ])
@@ -88,12 +88,22 @@ describe('CardKit single-message progress lifecycle', () => {
     expect(finishedBody(t).elements.at(-1)?.text_size).toBe('notation')
     expect(footer.split('  \n')).toEqual([
       "<font color='grey'>模型：deepseek-chat</font>",
-      "<font color='grey'>Token 用量：2,000</font>",
+      "<font color='grey'>Token：新增 1,500 · 缓存 200 · 输出 300</font>",
       "<font color='grey'>用时：120.0s</font>",
     ])
     expect(footer).not.toContain('速度')
     expect(footer).not.toContain('≈')
     expect(footer).not.toContain('入 ')
+  })
+
+  it('omits the cache field when the provider reported no cache reuse', async () => {
+    const t = new MockFeishuTransport('default')
+    const card = await TaskProgressCard.start(t, 'om_original', silentLogger, 500)
+    expect(await card!.close('done', 'answer', {
+      elapsedMs: 1000, usage: { inputTokens: 21_955, outputTokens: 89 },
+    })).toBe(true)
+    expect(String(finishedBody(t).elements.at(-1)?.content)).toContain(
+      "<font color='grey'>Token：新增 21,955 · 输出 89</font>")
   })
 
   it('removes the cancel button on cancelled or failed terminal states', async () => {

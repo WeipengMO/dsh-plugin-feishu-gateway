@@ -74,6 +74,10 @@ export const Config: ConfigValidator = Schema.object({
     .description('Inactivity timeout between native Agent/tool events (ms).'),
   maxReplyDurationMs: Schema.number().default(1_800_000)
     .description('Absolute turn ceiling, even while progress continues (ms).'),
+  autoCompactTokens: Schema.number().default(80_000)
+    .description('Auto-compact a chat Session before its next turn once the observed prompt (input + cache read) exceeds this many tokens. 0 disables.'),
+  scheduleSessionMaxTokens: Schema.number().default(40_000)
+    .description('Rotate a scheduled task onto a fresh Session after a run whose observed prompt (input + cache read) exceeds this many tokens. 0 disables.'),
   networkProxy: Schema.object({
     enabled: Schema.boolean().default(false),
     urlEnv: Schema.string().default('FEISHU_CHANNEL_PROXY_URL'),
@@ -155,6 +159,8 @@ export function resolveConfig(input: Partial<GatewayConfig> | undefined): Gatewa
     maxTextLength: numberOr(raw.maxTextLength, 8000),
     replyTimeoutMs: Math.max(5_000, Math.min(1_800_000, numberOr(raw.replyTimeoutMs, 300_000))),
     maxReplyDurationMs: Math.max(30_000, Math.min(3_600_000, numberOr(raw.maxReplyDurationMs, 1_800_000))),
+    autoCompactTokens: Math.max(0, Math.min(1_000_000, Math.round(numberOr(raw.autoCompactTokens, 80_000)))),
+    scheduleSessionMaxTokens: Math.max(0, Math.min(1_000_000, Math.round(numberOr(raw.scheduleSessionMaxTokens, 40_000)))),
     networkProxy: {
       enabled: (raw.networkProxy as Partial<GatewayConfig['networkProxy']> | undefined)?.enabled === true,
       urlEnv: (() => {

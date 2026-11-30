@@ -46,6 +46,11 @@ export class MockSessionBridge implements SessionBridge {
     return true
   }
   readonly manualCompactions: string[] = []
+  /** Simulated provider-reported prompt size per Session (tests only). */
+  readonly contextBySession = new Map<string, number>()
+  contextTokens(sessionId: string): number | undefined {
+    return this.contextBySession.get(sessionId)
+  }
   /** Simulates an optional native compaction service; DSH owns automatic policy. */
   compactionStatus(sessionId?: string): SessionCompactionStatus {
     const count = sessionId === undefined ? this.manualCompactions.length :

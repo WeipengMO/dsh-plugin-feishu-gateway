@@ -160,6 +160,8 @@ export class DshSessionBridge implements SessionBridge {
   private scheduleTurnHandler: ((turn: ObservedScheduleTurn) => void) | undefined
   /** Reuse the last confirmed native request route on subsequent turns. */
   private readonly sessionModels = new Map<string, string>()
+  /** Latest observed prompt size (uncached input + cache read) per Session. */
+  private readonly sessionContext = new Map<string, number>()
   /** Host-local, privacy-safe compaction observations (never summaries). */
   private readonly compactionObserved = new Map<string, ObservedCompaction>()
   /** DSH owns the policy: numbered turn = automatic; null turn = manual. */
@@ -460,6 +462,12 @@ export class DshSessionBridge implements SessionBridge {
     } catch { return undefined }
   }
 
+  /** Latest observed prompt size for one Session, when the provider reported it. */
+  contextTokens(sessionId: string): number | undefined {
+    const value = this.sessionContext.get(sessionId)
+    return typeof value === 'number' && value > 0 ? value : undefined
+  }
+
   /** Read only known native policy fields; missing or malformed config stays unknown. */
   compactionStatus(sessionId?: string): SessionCompactionStatus {
     const snapshots = sessionId
@@ -517,6 +525,8 @@ export class DshSessionBridge implements SessionBridge {
     }
     if (signal.aborted) throw signal.reason ?? new Error('compaction cancelled')
     const result = await engine.compactNow(handle.agent, signal)
+    // The next provider-reported prompt size re-measures the reduced surface.
+    this.sessionContext.set(sessionId, 0)
     if (result === null) return { outcome: 'nothing-to-compact' }
     const items = Array.isArray(result.shadowedSeqs) ? result.shadowedSeqs.length : 0
     const n = result.shadowedTokenCount
@@ -769,6 +779,7 @@ export class DshSessionBridge implements SessionBridge {
     this.settle(sessionId)
     this.turns.delete(sessionId)
     this.sessionModels.delete(sessionId)
+    this.sessionContext.delete(sessionId)
     const handle = this.handles.get(sessionId)
     if (!handle) return
     this.handles.delete(sessionId)
@@ -795,6 +806,7 @@ export class DshSessionBridge implements SessionBridge {
     this.externalTurns.clear()
     this.scheduleTurnHandler = undefined
     this.sessionModels.clear()
+    this.sessionContext.clear()
     this.compactionObserved.clear()
     this.compactionStarts.clear()
     this.compactionPending.clear()
@@ -937,6 +949,7 @@ export class DshSessionBridge implements SessionBridge {
             cacheReadTokens: (external.usage?.cacheReadTokens ?? 0) + (usage.cacheReadTokens ?? 0),
             cacheWriteTokens: (external.usage?.cacheWriteTokens ?? 0) + (usage.cacheWriteTokens ?? 0),
           }
+          this.sessionContext.set(sessionId, usage.inputTokens + (usage.cacheReadTokens ?? 0))
         }
         if (!external.model && this.sessionModels.has(sessionId)) {
           external.model = this.sessionModels.get(sessionId)
@@ -1013,6 +1026,7 @@ export class DshSessionBridge implements SessionBridge {
           cacheReadTokens: (before?.cacheReadTokens ?? 0) + (usage.cacheReadTokens ?? 0),
           cacheWriteTokens: (before?.cacheWriteTokens ?? 0) + (usage.cacheWriteTokens ?? 0),
         }
+        this.sessionContext.set(sessionId, usage.inputTokens + (usage.cacheReadTokens ?? 0))
       }
       const text = extractText((event as { data?: unknown })?.data)
       if (text) (type === 'assistant/message' ? turn.durable : turn.attempts).push(text)

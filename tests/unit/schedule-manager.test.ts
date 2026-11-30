@@ -168,6 +168,7 @@ function fakePort() {
         ...(req.patch.prompt !== undefined ? { prompt: req.patch.prompt } : {}),
         ...(req.patch.active === false ? { status: 'paused' as const } : {}),
         ...(req.patch.active === true ? { status: 'active' as const } : {}),
+        ...(req.patch.target !== undefined ? { target: req.patch.target } : {}),
       }
       tasks.set(req.id, updated)
       return updated
@@ -543,6 +544,45 @@ describe('ScheduleManager — observed turns and fallback', () => {
     expect(spy.sent).toHaveLength(0)
     await manager.refresh()
     expect(manager.snapshot().runs[0]).toMatchObject({ delivered: false, status: 'success' })
+  })
+
+  it('moves a scheduled task onto a fresh Session once its prompt exceeds budget', async () => {
+    const rotateTaskSession = vi.fn(async (_sessionId: string, _title?: string) => 'sess-client-1-next')
+    let context = 90_000
+    const shouldRotateTaskSession = vi.fn((_sessionId: string) => context >= 40_000)
+    const { dir, spy, fp, manager } = await boot({ rotateTaskSession, shouldRotateTaskSession })
+    manager.attachNative(fp.port)
+    await manager.execute(createCommand())
+    await manager.onScheduleTurn({ ...successTurn, messageId: 'msg-rotate' })
+
+    expect(rotateTaskSession).toHaveBeenCalledWith('sess-client-1', 'Daily news')
+    expect(fp.calls.edit.at(-1)).toMatchObject({
+      id: 'schedule-1', action: 'update',
+      patch: { target: { kind: 'session', sessionId: 'sess-client-1-next' } },
+    })
+    expect(fp.tasks.get('schedule-1')!.target)
+      .toEqual({ kind: 'session', sessionId: 'sess-client-1-next' })
+    expect(spy.sessionsReleased).toContain('sess-client-1')
+    const ledger = JSON.parse(await readFile(path.join(dir, 'schedule-delivery.json'), 'utf8'))
+    expect(ledger.sessions['schedule-1']).toBe('sess-client-1-next')
+
+    // A smaller follow-up run must not rotate again.
+    context = 20_000
+    await manager.onScheduleTurn({ ...successTurn, messageId: 'msg-stay' })
+    expect(rotateTaskSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the existing target when the native edit rejects a rotation', async () => {
+    const rotateTaskSession = vi.fn(async () => 'sess-client-1-next')
+    const { spy, fp, manager } = await boot({
+      rotateTaskSession, shouldRotateTaskSession: () => true,
+    })
+    manager.attachNative(fp.port)
+    await manager.execute(createCommand())
+    fp.port.edit = async () => ({ code: 'schedule_conflict', id: 'schedule-1' })
+    await manager.onScheduleTurn({ ...successTurn, messageId: 'msg-conflict' })
+    expect(spy.sessionsReleased).toContain('sess-client-1-next')
+    expect(fp.tasks.get('schedule-1')!.target).toEqual({ kind: 'session', sessionId: 'sess-client-1' })
   })
 
   it('sends a bounded failure notice (never raw text) for failed turns', async () => {
