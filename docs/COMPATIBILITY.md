@@ -59,37 +59,41 @@ else:
 ```json
 "engines": {
   "node": ">=24.9.0",
-  "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  "dsh": ">=0.2.2-rc.1 <0.4.0-0"
 }
 ```
 
-选 `<0.3.0-0` 而不是 `<0.3.0` 的原因：开启 `includePrerelease` 后，
-`>=0.2.2-rc.1 <0.3.0` 会意外把 `0.3.0-rc.1` 判为满足，而 `<0.3.0-0` 不会。
+选 `<0.4.0-0` 而不是 `<0.4.0` 的原因与 `<0.3.0-0` 相同：开启 `includePrerelease` 后，
+`>=0.2.2-rc.1 <0.4.0` 会意外把 `0.4.0-rc.1` 判为满足，而 `<0.4.0-0` 不会。
 实测：
 
-| 版本 | `>=0.2.2-rc.1 <0.3.0-0` | `>=0.2.2-rc.1 <0.3.0` |
-| --- | --- | --- |
-| `0.2.2-rc.1`（本机） | ✅ | ✅ |
-| `0.2.3` | ✅ | ✅ |
-| `0.3.0-rc.1` | ❌ | ✅（不希望） |
-| `0.3.0` | ❌ | ❌ |
+| 版本 | `>=0.2.2-rc.1 <0.4.0-0` |
+| --- | --- |
+| `0.2.2-rc.1` | ✅ |
+| `0.2.3` | ✅ |
+| `0.3.0-rc.2`（本机，已适配并验证） | ✅ |
+| `0.4.0-rc.1` | ❌ |
 
 因为 `engines.dsh` 存在，我们的 `peerDependencies` 只有 `@deepseek-ai/cordis: ~4.1.0`，
 **不声明任何 `@deepseek-ai/dsh*` peer**，从而彻底避免与运行时版本检查的交叉影响。
 
-> ⚠️ 如实说明：本机只验证了 `0.2.2-rc.1`。范围 `>=0.2.2-rc.1 <0.3.0-0` 表示「按 0.2.x
-> 的公开 API 编写、预期兼容 0.2.x」，**不代表已对每个 0.2.x 补丁版本做过实测**。
+> ⚠️ 如实说明：本机已在 `0.3.0-rc.2` 上完成适配并通过 `pnpm run verify`
+> （`pnpm test` 455 项 + web-admin 196 项）。范围 `>=0.2.2-rc.1 <0.4.0-0` 表示
+> 「按 0.2.x / 0.3.x 的公开 API 编写、预期兼容这两个主版本」，**不代表已对每个补丁版本做过实测**。
 > 升级 DSH 后应重跑 `pnpm run verify` 并按新的 `dsh --version` 复核本文件。
->
-> 另据 [../research/references.md](../research/references.md)，GitHub `deepseek-harness` 的
-> `master` 分支 README 已出现 `0.2.2-rc.3`（developer preview，文档明确警告会有破坏性变更）。
-> **本项目的兼容性基准是本机安装的 `0.2.2-rc.1`，不是 GitHub master**；所有 API 证据都来自
-> 本机 `node_modules` 的 `.d.ts`。部署到其它 DSH 版本前必须重新核对 `dsh --version` 与对应
-> `.d.ts`，不要假设 master 与本机一致。
+
+### DSH 0.3 的浏览器会话校验变更
+
+0.3 移除了 `connection.requestRejection` / `connection.admit`，改为由 WebServer 在路由
+分发前完成准入（`webserver/authorize`），并把 `Peer` 作为 handler 的第三个参数传入。
+
+- Gateway（`dsh-plugin-feishu-gateway`）不直接处理 HTTP 准入，无需改动。
+- Admin（`dsh-plugin-feishu-admin`）路由声明 `auth: 'required'`，用 handler 的 `peer`
+  做定时任务权限判断；同时保留 0.2 的 `requestRejection`/`admit` 分支以兼容旧运行时。
 
 **本项目没有、也不会使用 `dsh plugin allow-version`、没有创建 `compatibility.json`，
-没有设置任何版本豁免。** 若将来官方运行时升级到 `>=0.3.0` 而插件尚未适配，正确做法是
-发布新的插件版本并更新 `engines.dsh`，而不是申请豁免。
+没有设置任何版本豁免。** 运行时主版本升级时，正确做法是发布适配后的插件版本并更新
+`engines.dsh`，而不是申请豁免。
 
 ---
 
@@ -149,7 +153,7 @@ SDK 依赖 `protobufjs`（有 postinstall）与 `ws`；pnpm 12 的构建脚本�
 
 | 风险 | 影响 | 缓解 |
 | --- | --- | --- |
-| DSH 升级到 `0.3.x` | 官方 `engines.dsh` 检查会拒绝安装 | 发布适配版本并更新范围；**不申请豁免** |
+| DSH 升级到新主版本 | 官方 `engines.dsh` 检查会拒绝安装 | 已发布适配 0.3 的版本并更新范围；**不申请豁免** |
 | `ctx.agents` / `agent/assistant-stream` 在 0.3.x 变更 | 原生 Session 桥接失效 | `DshSessionBridge.available` 会变 false，插件降级为诊断回复而非崩溃；升级时按新 `.d.ts` 复核 |
 | 飞书 SDK 大版本升级改动 `WSClient` | 连接失败 | SDK 精确锁版本；升级前跑集成测试并核对 `types/index.d.ts` |
 | 未加载 `dsh-agent-loop`（`agentLoop` 服务缺失） | 插件不激活 | 测试 Profile 包含 `dsh-base`；`health()` 报告 `degraded` |

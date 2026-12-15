@@ -571,10 +571,10 @@ const SCHEDULE_PERMISSION_BY_ACTION = Object.freeze({
   create: 'create', update: 'edit', pause: 'edit', resume: 'edit',
   run: 'run', delete: 'delete', 'delete-inactive': 'delete', refresh: 'view',
 })
-function authorizeSchedule(req, admit, permission) {
-  if (typeof admit !== 'function') throw httpError(503, 'schedule authorization unavailable')
+function authorizeSchedule(req, resolveAdmission, permission) {
+  if (typeof resolveAdmission !== 'function') throw httpError(503, 'schedule authorization unavailable')
   let admission
-  try { admission = admit(req) } catch { throw httpError(503, 'schedule authorization unavailable') }
+  try { admission = resolveAdmission(req) } catch { throw httpError(503, 'schedule authorization unavailable') }
   if (admission?.rejection === 401 || admission?.rejection === 403)
     throw httpError(admission.rejection, 'DSH browser authorization required')
   const kind = admission?.peer?.principal?.kind
@@ -872,9 +872,9 @@ export function createAdminHandler(options = {}) {
   if (!Number.isInteger(proxyTestTimeoutMs) || proxyTestTimeoutMs < 100 || proxyTestTimeoutMs > PROXY_TEST_TIMEOUT_MS) {
     throw new Error('invalid proxy test timeout')
   }
-  const reject = options.requestRejection
-  const admit = options.requestAdmission
-  if (typeof reject !== 'function') throw new Error('DSH connection.requestRejection required')
+  const reject = typeof options.requestRejection === 'function' ? options.requestRejection : undefined
+  const admit = typeof options.requestAdmission === 'function' ? options.requestAdmission : undefined
+  if (!reject && !admit) throw new Error('DSH authenticated connection services required')
   const managed = path.join(stateDir, 'admin-config.json')
   const proxyFile = path.join(stateDir, PROXY_FILE)
   const profilePath = options.profilePath ?? defaultProfilePath(home)
@@ -902,9 +902,16 @@ export function createAdminHandler(options = {}) {
     mutationQueue = next.catch(() => undefined)
     return next
   }
-  return async (req, res) => {
+  return async (req, res, peer) => {
+    // WebServer admission already rejected unauthenticated requests on 0.3 and
+    // passes the admitted Peer; on 0.2 the legacy hooks do the same job.
+    const rejection = reject ?? (() => undefined)
+    const admission = admit ?? (() => {
+      if (!peer) throw new Error('DSH peer admission unavailable')
+      return { peer }
+    })
     try {
-      security(req, reject)
+      security(req, rejection)
       const route = (req.url ?? '').split('?')[0]
       if (req.method === 'GET' && route === PREFIX + '/state') {
         const current = await configFile(managed)
@@ -957,7 +964,7 @@ export function createAdminHandler(options = {}) {
         // The legacy operations dashboard shares the results directory. Do
         // not leak schedule command outcomes around schedule authorization.
         let canViewSchedule = false
-        try { authorizeSchedule(req, admit, 'view'); canViewSchedule = true } catch { /* fail closed */ }
+        try { authorizeSchedule(req, admission, 'view'); canViewSchedule = true } catch { /* fail closed */ }
         const commands = canViewSchedule ? allCommands : allCommands.filter(c => c.type !== 'schedule')
         return json(res, 200, { ok: true, snapshot, events, commands,
           summary: summarizeOps(events, snapshot), telemetryAvailable: snapshot !== null })
@@ -1278,7 +1285,7 @@ export function createAdminHandler(options = {}) {
       }
       // External MCP servers only affect this Feishu profile at its next restart.
       if (route === PREFIX + '/external-tools')
-        authorizeSchedule(req, admit, req.method === 'GET' ? 'view' : 'edit')
+        authorizeSchedule(req, admission, req.method === 'GET' ? 'view' : 'edit')
       if (req.method === 'GET' && route === PREFIX + '/external-tools') {
         return json(res, 200, { ok: true, registry: await readExternalTools(stateDir) })
       }
@@ -1293,7 +1300,7 @@ export function createAdminHandler(options = {}) {
       // Feishu-owned Skills only: never writes DSH global skills/config.
       // The same owner admission as scheduling protects mutable instructions.
       if (route === PREFIX + '/skills' || route.startsWith(PREFIX + '/skills/'))
-        authorizeSchedule(req, admit, req.method === 'GET' ? 'view' : 'edit')
+        authorizeSchedule(req, admission, req.method === 'GET' ? 'view' : 'edit')
       if (req.method === 'GET' && route === PREFIX + '/skills') {
         return json(res, 200, { ok: true, catalog: await listFeishuSkills(await agentProfileContext(stateDir)) })
       }
@@ -1385,7 +1392,7 @@ export function createAdminHandler(options = {}) {
           const body = await readBody(req)
           if (body.type === 'schedule') {
             const parsed = validateScheduleCommand(body.schedule)
-            authorizeSchedule(req, admit, SCHEDULE_PERMISSION_BY_ACTION[parsed.action])
+            authorizeSchedule(req, admission, SCHEDULE_PERMISSION_BY_ACTION[parsed.action])
           }
           const command = await queueOperatorCommand(stateDir, body)
           return json(res, 202, { ok: true, command, queued: true })
@@ -1411,7 +1418,7 @@ export function createAdminHandler(options = {}) {
       // Schedule reads and previews require a trusted owner Peer.
       if ((route === PREFIX + '/schedule' || route === PREFIX + '/schedule/results' ||
            route === PREFIX + '/schedule/preview') && (req.method === 'GET' || req.method === 'POST'))
-        authorizeSchedule(req, admit, 'view')
+        authorizeSchedule(req, admission, 'view')
       // --- Issue #19: scheduled tasks (all behind security(req, reject)) ---
       if (req.method === 'GET' && route === PREFIX + '/schedule') {
         // Only the sanitized, redacted read model is readable here.
@@ -1436,7 +1443,7 @@ export function createAdminHandler(options = {}) {
           // validateScheduleCommand is the pure helper shared with the mailbox
           // writer; the writer validates once more under serializeMutation.
           const parsed = validateScheduleCommand(body.schedule)
-          authorizeSchedule(req, admit, SCHEDULE_PERMISSION_BY_ACTION[parsed.action])
+          authorizeSchedule(req, admission, SCHEDULE_PERMISSION_BY_ACTION[parsed.action])
           const command = await queueOperatorCommand(stateDir, body, SCHEDULE_COMMAND_MAX_BYTES)
           return json(res, 202, { ok: true, command, queued: true })
         })
@@ -1563,11 +1570,18 @@ export function createAdminHandler(options = {}) {
 export function apply(ctx, config = {}) {
   const webServer = ctx.get('webServer')
   const connection = ctx.get('connection')
-  if (typeof webServer?.register !== 'function' || typeof connection?.requestRejection !== 'function') {
-    throw new Error('DSH webServer and authenticated connection services required')
+  if (typeof webServer?.register !== 'function') {
+    throw new Error('DSH webServer service required')
   }
+  // DSH 0.2 exposed connection.requestRejection/admit; DSH 0.3 admits routes in
+  // the WebServer itself and hands the Peer to the handler. Keep the legacy
+  // hooks only when the runtime still provides them.
+  const legacyReject = typeof connection?.requestRejection === 'function'
+    ? req => connection.requestRejection(req) : undefined
+  const legacyAdmit = typeof connection?.admit === 'function'
+    ? req => connection.admit(req) : undefined
   ctx.effect(() => {
-    const unregister = webServer.register({ kind: 'prefix', path: PREFIX,
+    const unregister = webServer.register({ kind: 'prefix', path: PREFIX, auth: 'required',
       handler: createAdminHandler({ ...config,
         agentPresets: () => ctx.get('agentPresets'),
         sessionServices: () => {
@@ -1576,8 +1590,8 @@ export function apply(ctx, config = {}) {
           return { registry, persistence, query: ctx.get('sessionQuery'),
             deleter: createArchiveManagerDeleter(registry, persistence, ctx.get('sessions')) }
         },
-        requestRejection: req => connection.requestRejection(req),
-        requestAdmission: typeof connection.admit === 'function' ? req => connection.admit(req) : undefined }) })
+        requestRejection: legacyReject,
+        requestAdmission: legacyAdmit }) })
     ctx.logger.info('feishu-admin: management API registered on authenticated DSH Web')
     let running = false
     let lastRetentionRun = 0

@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-feishu-gateway",
-  "version": "0.1.0-beta.4",
+  "version": "0.1.0-beta.5",
   "description": "Independent DSH Cordis plugin that bridges Feishu/Lark direct messages to native DSH Sessions over a WebSocket long connection.",
   "keywords": [
     "dsh",
@@ -44,7 +44,7 @@
   "license": "MIT",
   "engines": {
     "node": ">=24.9.0",
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.4.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.1.0"
