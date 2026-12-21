@@ -55,7 +55,7 @@
     "https-proxy-agent": "9.1.0"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/cordis": "4.2.1",
     "@deepseek-ai/schemastery": "3.19.0",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "4.1.12",
