@@ -50,13 +50,13 @@
     "@deepseek-ai/cordis": "~4.1.0"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/schemastery": "~3.20.1",
     "@larksuiteoapi/node-sdk": "1.76.0",
     "https-proxy-agent": "9.1.0"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/schemastery": "3.19.0",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "4.1.12",
     "typescript": "7.0.2",
